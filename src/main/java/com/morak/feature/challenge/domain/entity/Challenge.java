@@ -218,7 +218,7 @@ public class Challenge extends BaseEntity {
 	}
 
 	/**
-	 * 공개 챌린지가 퇴장으로 2명만 남아 오늘 조기 종료한다(위키 §4.4 조기 종료). 종료일을 오늘로 바꾸고 결과 확정 대기(FINALIZING)로 둔다.
+	 * 퇴장으로 공개 챌린지가 2명, 비공개가 1명만 남아 오늘 조기 종료한다(위키 §4.3, §4.4). 종료일을 오늘로 바꾸고 결과 확정 대기(FINALIZING)로 둔다.
 	 * 진행 중(IN_PROGRESS)에서만 가능하다. 참가자 상태는 참가 도메인이 바꾼다.
 	 */
 	public void endEarly(LocalDate today) {

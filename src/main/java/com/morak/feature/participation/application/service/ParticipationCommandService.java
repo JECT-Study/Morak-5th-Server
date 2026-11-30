@@ -36,6 +36,8 @@ class ParticipationCommandService implements ParticipationCommand {
 	private static final Logger log = LoggerFactory.getLogger(ParticipationCommandService.class);
 	/** 공개 챌린지는 2명만 남으면 조기 종료한다(위키 §4.4). */
 	static final int EARLY_END_MAX_REMAINING = 2;
+	/** 비공개 챌린지는 1명만 남으면 폐지한다(위키 §4.3). */
+	static final int PRIVATE_END_MAX_REMAINING = 1;
 
 	private final ParticipationRepository participations;
 	private final ParticipationResultRepository results;
@@ -209,7 +211,8 @@ class ParticipationCommandService implements ParticipationCommand {
 	/**
 	 * 한 명씩 승계한 뒤 퇴장시켜, 같은 날 방장·부방장이 함께 퇴장해도 다음 사람의 승계가 앞사람의 결과를 본다.
 	 * 승계·남은 인원 조회는 JPQL이라 앞서 바꾼 상태가 먼저 반영된다(flush). TODO(D-46): 공개 챌린지가 한 번에 1명 이하로
-	 * 줄어도 조기 종료로 처리하는 것과, 비공개에서 1명만 남는 경우의 폐지(D-37 ②)를 아직 하지 않는 것은 제안이다.
+	 * 줄어도 조기 종료로 처리하는 것은 제안이다. TODO(D-49): 비공개 폐지(D-37 ②)를 조기 종료 상태로 저장하고 알림을 보내지 않는
+	 * 것은 제안이다.
 	 */
 	@Override
 	@Transactional(propagation = Propagation.MANDATORY)
@@ -230,17 +233,21 @@ class ParticipationCommandService implements ParticipationCommand {
 			log.info("퇴장 대상 일부 건너뜀(ACTIVE 아님): challengeId={}, targets={}, expelled={}",
 					challengeId, targets, expelled);
 		}
-		if (expelled.isEmpty() || challenge.isPrivate()) {
+		if (expelled.isEmpty()) {
 			return new ExpelOutcome(expelled, List.of());
 		}
 		List<Participation> remaining = participations.findActiveByChallengeForUpdate(challengeId);
-		if (remaining.size() > EARLY_END_MAX_REMAINING) {
+		int endsAt = challenge.isPrivate() ? PRIVATE_END_MAX_REMAINING : EARLY_END_MAX_REMAINING;
+		if (remaining.size() > endsAt) {
 			return new ExpelOutcome(expelled, List.of());
 		}
 		remaining.forEach(p -> p.endEarly(now));
 		challenges.endEarly(challengeId, today);
-		log.info("공개 챌린지 조기 종료: challengeId={}, remaining={}", challengeId, remaining.size());
-		return new ExpelOutcome(expelled, remaining.stream().map(Participation::getUserId).toList());
+		log.info("챌린지 조기 종료: challengeId={}, private={}, remaining={}", challengeId, challenge.isPrivate(),
+				remaining.size());
+		// 알림 #11은 공개 챌린지 문구라 비공개 폐지에는 보내지 않는다.
+		return new ExpelOutcome(expelled,
+				challenge.isPrivate() ? List.of() : remaining.stream().map(Participation::getUserId).toList());
 	}
 
 	@Override

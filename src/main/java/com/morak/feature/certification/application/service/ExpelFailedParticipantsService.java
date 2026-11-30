@@ -25,7 +25,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 /**
  * 매일 12:05 KST 퇴장 판정·실행(위키 §4.4 퇴장·조기 종료, §4.9 ⑥). 포인트 없는 챌린지에서 전날까지의 실패(미제출·거절·마감 후 제출)가
  * {@link ExpelThreshold} 이상인 ACTIVE 참가자를 바로 퇴장시키고 알림 #10을 보낸다. 퇴장 후 공개 챌린지가 2명 이하로 남으면
- * 같은 트랜잭션에서 조기 종료하고 남은 사람에게 알림 #11을 보낸다. 정오 자동 승인(⑤)이 끝난 뒤 돌아야 한다.
+ * 같은 트랜잭션에서 조기 종료하고 남은 사람에게 알림 #11을 보낸다. 비공개가 1명 이하로 남으면 알림 없이
+ * 폐지한다. 정오 자동 승인(⑤)이 끝난 뒤 돌아야 한다.
  *
  * <p>챌린지마다 한 트랜잭션이라 한 건이 실패해도 그 챌린지만 롤백된다. 이미 퇴장한 사람은 ACTIVE가 아니라 다시 세지 않으므로 여러 번 돌려도
  * 결과가 같다.
@@ -119,8 +120,8 @@ public class ExpelFailedParticipantsService {
 		for (long userId : outcome.earlyEndedUserIds()) {
 			notices.earlyEnded(userId, first.challengeId(), first.title(), first.pointAmount());
 		}
-		log.info("퇴장 판정: challengeId={}, expelled={}, earlyEnded={}", first.challengeId(), outcome.expelled().size(),
-				!outcome.earlyEndedUserIds().isEmpty());
+		log.info("퇴장 판정: challengeId={}, expelled={}, earlyEndNotices={}", first.challengeId(), outcome.expelled().size(),
+				outcome.earlyEndedUserIds().size());
 		return outcome.expelled().size();
 	}
 }

@@ -47,6 +47,7 @@ public interface ParticipationCommand {
 	 *       이미 ACTIVE가 아닌 대상은 건너뛰므로 여러 번 호출해도 결과가 같다.
 	 *   <li>퇴장 후 공개 챌린지에 참여 중인 사람이 2명 이하면 같은 트랜잭션에서 남은 사람을 EARLY_ENDED로 바꾸고
 	 *       챌린지를 조기 종료한다(종료일 = {@code today}, FINALIZING).
+	 *   <li>비공개 챌린지는 1명 이하가 되면 폐지한다. 상태 변경은 조기 종료와 같고 알림 대상은 없다.
 	 *   <li>포인트는 건드리지 않는다(퇴장자 전액 차감은 정산 몫, §4.5).
 	 * </ul>
 	 */
@@ -61,7 +62,7 @@ public interface ParticipationCommand {
 	/**
 	 * 퇴장 결과.
 	 *
-	 * @param earlyEndedUserIds 조기 종료로 EARLY_ENDED가 된 남은 참여자. 조기 종료하지 않았으면 비어 있다
+	 * @param earlyEndedUserIds 조기 종료 알림 #11을 받을 남은 참여자. 조기 종료하지 않았거나 비공개 폐지면 비어 있다
 	 */
 	record ExpelOutcome(List<ExpelledMember> expelled, List<Long> earlyEndedUserIds) {}
 
