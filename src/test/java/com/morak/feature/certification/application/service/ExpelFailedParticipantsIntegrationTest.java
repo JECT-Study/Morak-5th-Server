@@ -5,6 +5,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import com.morak.feature.certification.application.port.out.CertificationExpelNotices;
 import com.morak.feature.certification.application.port.out.CertificationExpelStore;
 import com.morak.feature.certification.application.port.out.CertificationExpelTargets;
+import com.morak.feature.certification.application.port.out.CertificationFinalizeStore;
+import com.morak.feature.certification.application.port.out.CertificationFinalizeTargets;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -50,12 +52,15 @@ class ExpelFailedParticipantsIntegrationTest {
 	@Autowired private CertificationExpelTargets targets;
 	@Autowired private CertificationExpelNotices notices;
 	@Autowired private PlatformTransactionManager transactionManager;
+	@Autowired private CertificationFinalizeStore finalizeStore;
+	@Autowired private CertificationFinalizeTargets finalizeTargets;
 
 	private ExpelFailedParticipantsService service;
 
 	@BeforeEach
 	void setUp() {
 		jdbc.sql("DELETE FROM morak.notification").update();
+		jdbc.sql("DELETE FROM morak.participation_result").update();
 		jdbc.sql("DELETE FROM morak.certification_image").update();
 		jdbc.sql("DELETE FROM morak.certification").update();
 		jdbc.sql("DELETE FROM morak.participation").update();
@@ -162,6 +167,56 @@ class ExpelFailedParticipantsIntegrationTest {
 				members(privateChallenge));
 		assertEquals("IN_PROGRESS", statusOf(privateChallenge));
 		assertEquals(List.of("4:HOST:ACTIVE:"), members(pointChallenge));
+	}
+
+	@Test
+	void privateChallengeLeftWithOneClosesTodayWithoutEarlyEndNotice() {
+		long challenge = challenge("PRIVATE", 0);
+		participant(challenge, 1, "HOST");
+		long deputy = participant(challenge, 2, "DEPUTY");
+		fail(challenge, deputy, "2026-11-20", "FAILED");
+		fail(challenge, deputy, "2026-11-21", "FAILED");
+
+		assertEquals(1, service.run());
+
+		assertEquals(List.of("1:HOST:EARLY_ENDED:EARLY_END", "2:MEMBER:EXPELLED:FAIL_LIMIT"), members(challenge));
+		assertEquals("FINALIZING", statusOf(challenge));
+		assertEquals(TODAY, jdbc.sql("SELECT end_date FROM morak.challenge WHERE id = :id").param("id", challenge)
+				.query(LocalDate.class).single());
+		assertEquals(List.of("2:EXPELLED:EXPELLED:" + deputy), notifications());
+	}
+
+	@Test
+	void privateHostExpelledClosesAndTheRemainingMemberIsNotCompletedAtFinalize() {
+		long challenge = challenge("PRIVATE", 0);
+		long host = participant(challenge, 1, "HOST");
+		participant(challenge, 2, "DEPUTY");
+		fail(challenge, host, "2026-11-20", "FAILED");
+		fail(challenge, host, "2026-11-21", "FAILED");
+
+		assertEquals(1, service.run());
+		assertEquals(2L, ownerOf(challenge));
+		assertEquals(1, new FinalizeChallengesService(finalizeStore, finalizeTargets, transactionManager,
+				Clock.fixed(NOW, ZoneOffset.UTC)).run());
+
+		assertEquals("ENDED", statusOf(challenge));
+		assertEquals(List.of("1:MEMBER:EXPELLED:FAIL_LIMIT", "2:HOST:EARLY_ENDED:EARLY_END"), members(challenge));
+		assertEquals(0, jdbc.sql("SELECT count(*) FROM morak.participation_result WHERE completed")
+				.query(Integer.class).single());
+	}
+
+	@Test
+	void privateChallengeWithBothExpelledOnTheSameDayAlsoCloses() {
+		long challenge = challenge("PRIVATE", 0);
+		for (long userId = 1; userId <= 2; userId++) {
+			long member = participant(challenge, userId, userId == 1 ? "HOST" : "DEPUTY");
+			fail(challenge, member, "2026-11-20", "FAILED");
+			fail(challenge, member, "2026-11-21", "FAILED");
+		}
+
+		assertEquals(2, service.run());
+
+		assertEquals("FINALIZING", statusOf(challenge));
 	}
 
 	/** TODO(D-46): 종료일 다음 날 정오에는 판정하지 않아 마지막 날 실패로 기준에 닿아도 퇴장시키지 않는다. */

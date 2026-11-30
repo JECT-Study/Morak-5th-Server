@@ -179,7 +179,7 @@ public class Participation {
 		end(ParticipationStatus.EXPELLED, END_REASON_FAIL_LIMIT, now);
 	}
 
-	/** 공개 챌린지가 2명만 남아 조기 종료된다(위키 §4.4 조기 종료). 참여 중(ACTIVE)에서만 가능하다. */
+	/** 공개 챌린지가 2명, 비공개가 1명만 남아 조기 종료된다(위키 §4.3, §4.4). 참여 중(ACTIVE)에서만 가능하다. */
 	public void endEarly(Instant now) {
 		end(ParticipationStatus.EARLY_ENDED, END_REASON_EARLY_END, now);
 	}
