@@ -2,6 +2,7 @@ package com.morak.feature.certification.application.service;
 
 import com.morak.common.exception.BusinessException;
 import com.morak.common.exception.CommonErrorCode;
+import com.morak.feature.certification.application.dto.event.CertificationApprovedEvent;
 import com.morak.feature.certification.application.dto.result.JudgedCertification;
 import com.morak.feature.certification.application.dto.result.PendingJudgment;
 import com.morak.feature.certification.application.port.out.CertificationImageUrls;
@@ -25,6 +26,7 @@ import java.util.Objects;
 import java.util.Set;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -50,14 +52,17 @@ public class JudgeCertificationService {
 	private final CertificationJudgeTargets targets;
 	private final CertificationJudgeStore store;
 	private final CertificationJudgeNotices notices;
+	private final ApplicationEventPublisher events;
 	private final CertificationImageUrls imageUrls;
 	private final Clock clock;
 
 	public JudgeCertificationService(CertificationJudgeTargets targets, CertificationJudgeStore store,
-			CertificationJudgeNotices notices, CertificationImageUrls imageUrls, Clock clock) {
+			CertificationJudgeNotices notices, ApplicationEventPublisher events, CertificationImageUrls imageUrls,
+			Clock clock) {
 		this.targets = targets;
 		this.store = store;
 		this.notices = notices;
+		this.events = events;
 		this.imageUrls = imageUrls;
 		this.clock = clock;
 	}
@@ -89,9 +94,12 @@ public class JudgeCertificationService {
 		}).toList();
 	}
 
+	/** 제출자의 개인 인증 메달(위키 §4.1)은 승인이 커밋된 뒤 메달 모듈이 따로 준다(D-50). */
 	@Transactional
 	public JudgedCertification approve(long userId, long challengeId, long certificationId) {
-		judge(userId, challengeId, certificationId, APPROVED, null);
+		Target target = judge(userId, challengeId, certificationId, APPROVED, null);
+		events.publishEvent(new CertificationApprovedEvent(challengeId, List.of(target.submitter().participationId()),
+				clock.instant()));
 		return new JudgedCertification(certificationId, APPROVED);
 	}
 

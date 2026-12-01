@@ -1,5 +1,6 @@
 package com.morak.feature.certification.application.service;
 
+import com.morak.feature.certification.application.dto.event.CertificationApprovedEvent;
 import com.morak.feature.certification.application.port.out.CertificationJudgeNotices;
 import com.morak.feature.certification.application.port.out.CertificationJudgeStore;
 import com.morak.feature.certification.application.port.out.CertificationJudgeStore.ApprovedDay;
@@ -16,6 +17,7 @@ import java.util.TreeSet;
 import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -41,14 +43,17 @@ public class AutoApproveCertificationsService {
 	private final CertificationJudgeStore store;
 	private final CertificationJudgeTargets targets;
 	private final CertificationJudgeNotices notices;
+	private final ApplicationEventPublisher events;
 	private final TransactionTemplate transaction;
 	private final Clock clock;
 
 	public AutoApproveCertificationsService(CertificationJudgeStore store, CertificationJudgeTargets targets,
-			CertificationJudgeNotices notices, PlatformTransactionManager transactionManager, Clock clock) {
+			CertificationJudgeNotices notices, ApplicationEventPublisher events,
+			PlatformTransactionManager transactionManager, Clock clock) {
 		this.store = store;
 		this.targets = targets;
 		this.notices = notices;
+		this.events = events;
 		this.transaction = new TransactionTemplate(transactionManager);
 		this.clock = clock;
 	}
@@ -72,6 +77,10 @@ public class AutoApproveCertificationsService {
 		if (approved.isEmpty()) {
 			return 0;
 		}
+		// 자동 승인도 승인과 같이 커밋 뒤 개인 인증 메달을 준다(위키 §4.1). TODO(D-50): 퇴장일 제출은 경고 대상이 아니라 여기 빠져
+		// 있어, 그 승인으로 기준에 닿으면 다음 승인 때 받는다.
+		events.publishEvent(new CertificationApprovedEvent(challengeId,
+				approved.stream().map(ApprovedDay::participationId).distinct().toList(), now));
 		List<ApprovedDay> all = store.findAutoApproved(challengeId);
 		Map<Long, Member> submitters = targets.findParticipants(
 				all.stream().map(ApprovedDay::participationId).distinct().toList());

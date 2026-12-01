@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import com.morak.feature.certification.application.port.out.CertificationFinalizeStore;
 import com.morak.feature.certification.application.port.out.CertificationFinalizeTargets;
+import org.springframework.context.ApplicationEventPublisher;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -46,10 +47,12 @@ class FinalizeChallengesIntegrationTest {
 	@Autowired private JdbcClient jdbc;
 	@Autowired private CertificationFinalizeStore store;
 	@Autowired private CertificationFinalizeTargets targets;
+	@Autowired private ApplicationEventPublisher events;
 	@Autowired private PlatformTransactionManager transactionManager;
 
 	@BeforeEach
 	void setUp() {
+		jdbc.sql("DELETE FROM morak.user_medal").update();
 		jdbc.sql("DELETE FROM morak.participation_result").update();
 		jdbc.sql("DELETE FROM morak.certification_image").update();
 		jdbc.sql("DELETE FROM morak.certification").update();
@@ -141,7 +144,8 @@ class FinalizeChallengesIntegrationTest {
 	}
 
 	private FinalizeChallengesService service(Instant now) {
-		return new FinalizeChallengesService(store, targets, transactionManager, Clock.fixed(now, ZoneOffset.UTC));
+		return new FinalizeChallengesService(store, targets, events, transactionManager,
+				Clock.fixed(now, ZoneOffset.UTC));
 	}
 
 	private long challenge(String status, String endDate, int pointAmount) {

@@ -10,8 +10,8 @@ public interface CertificationFinalizeTargets {
 	/** 챌린지를 잠그고, 진행 중이면 FINALIZING으로 바꾼다. 이미 FINALIZING이면 그대로, 그 밖의 상태면 예외. */
 	void lockForFinalizing(long challengeId, LocalDate today);
 
-	/** 남은 ACTIVE 참가자를 COMPLETED로 바꾼다. */
-	void completeActive(long challengeId, Instant now);
+	/** 남은 ACTIVE 참가자를 COMPLETED로 바꾸고 그 참가 ID를 돌려준다. */
+	List<Long> completeActive(long challengeId, Instant now);
 
 	/** participation_result를 저장한다. 이미 있는 참가자는 건너뛴다. */
 	void recordResults(List<Result> results, Instant finalizedAt);

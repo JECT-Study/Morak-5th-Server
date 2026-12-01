@@ -1,6 +1,7 @@
 package com.morak.feature.certification.application.service;
 
 import com.morak.common.exception.BusinessException;
+import com.morak.feature.certification.application.dto.event.CertificationApprovedEvent;
 import com.morak.feature.certification.application.dto.result.CertificationReviewView.ChallengeSummary;
 import com.morak.feature.certification.application.dto.result.CertificationReviewView.Detail;
 import com.morak.feature.certification.application.dto.result.CertificationReviewView.Judge;
@@ -26,6 +27,7 @@ import java.util.List;
 import java.util.Set;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -35,6 +37,8 @@ import org.springframework.transaction.support.TransactionTemplate;
  *
  * <p>판정은 {@code status = 'PENDING'} 조건부 UPDATE 한 번이라 여러 운영진이 동시에 눌러도 먼저 처리된 판정이 유지되고,
  * 뒤의 요청은 409로 돌아간다(덮어쓰기 없음). 승인·거절의 성공·실패 실적은 인증 상태에서 계산하므로 따로 쌓지 않는다.
+ *
+ * <p>승인하면 커밋된 뒤 메달 모듈이 제출자에게 개인 인증 메달을 준다(위키 §4.1, D-50).
  *
  * <p>거절하면 방장·부방장 판정과 같이 제출자에게 알림 #12를 보낸다(위키 §4.8). 판정과 알림은 한 트랜잭션이다. 제출자가 이미 퇴장했으면
  * 집계에서 빠지는 인증이라 알림을 보내지 않는다(D-42 ③과 같은 이유, D-45).
@@ -55,18 +59,21 @@ public class CertificationReviewService {
 	private final CertificationJudgeStore judgeStore;
 	private final CertificationJudgeTargets targets;
 	private final CertificationJudgeNotices notices;
+	private final ApplicationEventPublisher events;
 	private final CertificationImageUrls imageUrls;
 	private final ExpelFailedParticipantsService expel;
 	private final TransactionTemplate transaction;
 	private final Clock clock;
 
 	public CertificationReviewService(CertificationReviewStore store, CertificationJudgeStore judgeStore,
-			CertificationJudgeTargets targets, CertificationJudgeNotices notices, CertificationImageUrls imageUrls,
-			ExpelFailedParticipantsService expel, TransactionTemplate transaction, Clock clock) {
+			CertificationJudgeTargets targets, CertificationJudgeNotices notices, ApplicationEventPublisher events,
+			CertificationImageUrls imageUrls, ExpelFailedParticipantsService expel, TransactionTemplate transaction,
+			Clock clock) {
 		this.store = store;
 		this.judgeStore = judgeStore;
 		this.targets = targets;
 		this.notices = notices;
+		this.events = events;
 		this.imageUrls = imageUrls;
 		this.expel = expel;
 		this.transaction = transaction;
@@ -106,10 +113,23 @@ public class CertificationReviewService {
 		return toDetail(find(certificationId));
 	}
 
-	// 판정은 조건부 UPDATE 한 번이라 트랜잭션이 필요 없다. 사진 서명(Supabase 호출) 동안 DB 연결·행 잠금을 쥐지 않으려고 트랜잭션을 두지 않는다.
+	/**
+	 * 승인과 메달 이벤트 발행을 한 트랜잭션에서 남겨, 승인이 커밋된 뒤에만 메달을 준다. 사진 서명(Supabase 호출)은 DB 연결·잠금을 쥐지
+	 * 않도록 트랜잭션 밖에서 한다.
+	 */
 	public Detail approve(long adminUserId, long certificationId) {
-		judge(adminUserId, certificationId, APPROVED, null);
+		transaction.executeWithoutResult(status -> {
+			judge(adminUserId, certificationId, APPROVED, null);
+			publishApproved(certificationId);
+		});
 		return afterJudged(find(certificationId));
+	}
+
+	private void publishApproved(long certificationId) {
+		JudgeRow certification = judgeStore.findById(certificationId).orElseThrow(() -> new BusinessException(
+				CertificationErrorCode.REVIEW_NOT_FOUND, "certificationId=" + certificationId));
+		events.publishEvent(new CertificationApprovedEvent(certification.challengeId(),
+				List.of(certification.participationId()), Instant.now(clock)));
 	}
 
 	/** 거절과 알림 #12를 한 트랜잭션에서 남긴다. 사진 서명은 트랜잭션 밖에서 한다. */

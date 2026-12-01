@@ -10,6 +10,7 @@ import com.morak.feature.certification.application.port.out.CertificationImageUr
 import com.morak.feature.certification.application.port.out.CertificationJudgeNotices;
 import com.morak.feature.certification.application.port.out.CertificationJudgeStore;
 import com.morak.feature.certification.application.port.out.CertificationJudgeTargets;
+import org.springframework.context.ApplicationEventPublisher;
 import com.morak.feature.certification.application.port.out.CertificationReviewStore;
 import java.time.Clock;
 import java.time.Instant;
@@ -63,6 +64,7 @@ class ReviewExpelIntegrationTest {
 	@Autowired private CertificationJudgeStore judgeStore;
 	@Autowired private CertificationJudgeTargets judgeTargets;
 	@Autowired private CertificationJudgeNotices judgeNotices;
+	@Autowired private ApplicationEventPublisher events;
 	@Autowired private CertificationImageUrls imageUrls;
 	@Autowired private PlatformTransactionManager transactionManager;
 
@@ -70,6 +72,7 @@ class ReviewExpelIntegrationTest {
 
 	@BeforeEach
 	void setUp() {
+		jdbc.sql("DELETE FROM morak.user_medal").update();
 		jdbc.sql("DELETE FROM morak.notification").update();
 		jdbc.sql("DELETE FROM morak.certification_image").update();
 		jdbc.sql("DELETE FROM morak.certification").update();
@@ -78,8 +81,8 @@ class ReviewExpelIntegrationTest {
 		Clock clock = Clock.fixed(NOW, ZoneOffset.UTC);
 		ExpelFailedParticipantsService expel = new ExpelFailedParticipantsService(expelStore, expelTargets,
 				expelNotices, transactionManager, clock);
-		review = new CertificationReviewService(reviewStore, judgeStore, judgeTargets, judgeNotices, imageUrls, expel,
-				new TransactionTemplate(transactionManager), clock);
+		review = new CertificationReviewService(reviewStore, judgeStore, judgeTargets, judgeNotices, events, imageUrls,
+				expel, new TransactionTemplate(transactionManager), clock);
 	}
 
 	@Test

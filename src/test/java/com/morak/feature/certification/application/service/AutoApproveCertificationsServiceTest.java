@@ -17,6 +17,8 @@ import com.morak.feature.certification.application.port.out.CertificationJudgeSt
 import com.morak.feature.certification.application.port.out.CertificationJudgeTargets;
 import com.morak.feature.certification.application.port.out.CertificationJudgeTargets.Challenge;
 import com.morak.feature.certification.application.port.out.CertificationJudgeTargets.Member;
+import com.morak.feature.certification.application.dto.event.CertificationApprovedEvent;
+import org.springframework.context.ApplicationEventPublisher;
 import com.morak.feature.certification.domain.vo.CertificationJudge;
 import java.time.Clock;
 import java.time.Instant;
@@ -47,8 +49,9 @@ class AutoApproveCertificationsServiceTest {
 	private final CertificationJudgeStore store = mock(CertificationJudgeStore.class);
 	private final CertificationJudgeTargets targets = mock(CertificationJudgeTargets.class);
 	private final CertificationJudgeNotices notices = mock(CertificationJudgeNotices.class);
+	private final ApplicationEventPublisher events = mock(ApplicationEventPublisher.class);
 	private final AutoApproveCertificationsService service = new AutoApproveCertificationsService(store, targets,
-			notices, mock(PlatformTransactionManager.class), Clock.fixed(NOON, ZoneOffset.UTC));
+			notices, events, mock(PlatformTransactionManager.class), Clock.fixed(NOON, ZoneOffset.UTC));
 
 	private List<Member> members = List.of(HOST, DEPUTY, M1, M2, M3);
 	/** 이전 날짜까지 이미 자동 승인된 인증 */
@@ -126,12 +129,23 @@ class AutoApproveCertificationsServiceTest {
 	}
 
 	@Test
+	void autoApprovedSubmittersGetCertificationMedalsOncePerPerson() {
+		approve(List.of(new ApprovedDay(M1.participationId(), DAY.minusDays(1)), day(M1), day(M2)));
+
+		service.run();
+
+		verify(events).publishEvent(
+				new CertificationApprovedEvent(CHALLENGE, List.of(M1.participationId(), M2.participationId()), NOON));
+	}
+
+	@Test
 	void rerunWithNothingLeftSendsNothing() {
 		when(store.autoApprove(CHALLENGE, NOON)).thenReturn(List.of());
 
 		assertEquals(0, service.run());
 
 		verifyNoInteractions(notices);
+		verifyNoInteractions(events);
 	}
 
 	@Test

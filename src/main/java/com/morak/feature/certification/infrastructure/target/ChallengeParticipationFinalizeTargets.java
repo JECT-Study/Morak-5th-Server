@@ -28,8 +28,8 @@ class ChallengeParticipationFinalizeTargets implements CertificationFinalizeTarg
 	}
 
 	@Override
-	public void completeActive(long challengeId, Instant now) {
-		participationCommand.completeActive(challengeId, now);
+	public List<Long> completeActive(long challengeId, Instant now) {
+		return participationCommand.completeActive(challengeId, now);
 	}
 
 	@Override
