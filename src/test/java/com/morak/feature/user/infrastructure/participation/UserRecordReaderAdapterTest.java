@@ -38,7 +38,8 @@ class UserRecordReaderAdapterTest {
 		when(participationQuery.findRecordsByUserIds(Set.of(USER)))
 				.thenReturn(Map.of(USER, new ParticipationRecord(3, 1)));
 		when(medalQuery.findEarnedByUserIds(Set.of(USER)))
-				.thenReturn(Map.of(USER, List.of(new MedalInfo("COMPLETE_1", "메달 1-1", "https://example.com/m.png"))));
+				.thenReturn(Map.of(USER, List.of(
+						new MedalInfo("COMPLETE_1", "COMPLETION", 1, "메달 1-1", "https://example.com/m.png"))));
 
 		UserRecord record = adapter.read(USER);
 
