@@ -206,6 +206,40 @@ public class JdbcParticipationQuery implements ParticipationQuery {
 	}
 
 	@Override
+	public Map<Long, CompletionCounts> findCompletionCountsByUserIds(Collection<Long> userIds, int groupMinMembers) {
+		Map<Long, CompletionCounts> result = new HashMap<>();
+		if (userIds.isEmpty()) {
+			return result;
+		}
+		// 정상 종료 때 남아 있던 참여자가 모두 완주하므로, 그 챌린지의 완주자 수가 종료 시점에 남은 참여자 수(방장 포함, 퇴장자 제외)다.
+		jdbc.sql("""
+				SELECT p.user_id,
+					COUNT(*) AS completed_count,
+					COUNT(*) FILTER (WHERE team.completed_members >= :groupMinMembers) AS group_completed_count,
+					COUNT(*) FILTER (WHERE p.role = 'HOST') AS host_completed_count,
+					COUNT(*) FILTER (WHERE r.total_count > 0 AND r.approved_count = r.total_count) AS perfect_completed_count
+				FROM morak.participation p
+				CROSS JOIN LATERAL (
+					SELECT COUNT(*) AS completed_members FROM morak.participation mate
+					WHERE mate.challenge_id = p.challenge_id AND mate.status = 'COMPLETED'
+				) team
+				LEFT JOIN morak.participation_result r ON r.participation_id = p.id
+				WHERE p.user_id IN (:userIds) AND p.status = 'COMPLETED'
+				GROUP BY p.user_id
+				""")
+				.param("userIds", userIds)
+				.param("groupMinMembers", groupMinMembers)
+				.query((rs, rowNum) -> {
+					result.put(rs.getLong("user_id"), new CompletionCounts(rs.getInt("completed_count"),
+							rs.getInt("group_completed_count"), rs.getInt("host_completed_count"),
+							rs.getInt("perfect_completed_count")));
+					return rowNum;
+				})
+				.list();
+		return result;
+	}
+
+	@Override
 	public Optional<MyParticipation> findMyParticipation(Long challengeId, Long userId) {
 		return jdbc.sql("SELECT " + MY_PARTICIPATION_COLUMNS
 						+ " FROM morak.participation WHERE challenge_id = :challengeId AND user_id = :userId")
