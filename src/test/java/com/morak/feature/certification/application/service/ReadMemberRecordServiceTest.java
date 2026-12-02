@@ -1,0 +1,185 @@
+package com.morak.feature.certification.application.service;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+
+import com.morak.common.exception.BusinessException;
+import com.morak.common.exception.CommonErrorCode;
+import com.morak.feature.certification.application.dto.result.MemberRecord;
+import com.morak.feature.certification.application.port.out.CertificationImageUrls;
+import com.morak.feature.certification.application.port.out.CertificationMemberRecordStore;
+import com.morak.feature.certification.application.port.out.CertificationMemberRecordTargets;
+import com.morak.feature.certification.domain.exception.CertificationErrorCode;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import org.junit.jupiter.api.Test;
+
+/** 2026-12-02(수) 12:00 KST 기준. 챌린지는 11/20~12/14라 의무일은 11/20~12/01(12일)이다. */
+class ReadMemberRecordServiceTest {
+
+	private static final long CHALLENGE = 1L;
+	private static final long VIEWER = 10L;
+	private static final long TARGET = 11L;
+	private static final LocalDate START = LocalDate.of(2026, 11, 20);
+	private static final LocalDate TODAY = LocalDate.of(2026, 12, 2);
+
+	private final FakeTargets targets = new FakeTargets();
+	private final FakeStore store = new FakeStore();
+	private final ReadMemberRecordService service = new ReadMemberRecordService(
+			targets, store, keys -> {
+				Map<String, String> urls = new HashMap<>();
+				keys.forEach(key -> urls.put(key, "https://img/" + key));
+				return urls;
+			}, Clock.fixed(Instant.parse("2026-12-02T03:00:00Z"), ZoneOffset.UTC));
+
+	@Test
+	void summarizesRateStreakWeekAndRecentPhotos() {
+		targets.addMember(VIEWER, 100L, "ACTIVE");
+		targets.addMember(TARGET, 101L, "ACTIVE");
+		for (int day = 20; day <= 24; day++) {
+			store.add(101L, date(11, day), "APPROVED");
+		}
+		store.add(101L, date(11, 25), "FAILED");
+		for (int day = 26; day <= 30; day++) {
+			store.add(101L, date(11, day), "AUTO_APPROVED");
+		}
+		store.add(101L, date(12, 1), "PENDING");
+		store.add(101L, date(12, 2), "APPROVED");
+
+		MemberRecord record = service.read(VIEWER, CHALLENGE, TARGET);
+
+		assertEquals("다연", record.nickname());
+		// 의무 12일 - 판정 대기 1일 = 11일, 승인 10일 → 90.9 → 91%
+		assertEquals(10, record.approvedCount());
+		assertEquals(11, record.totalCount());
+		assertEquals(91, record.certificationRate());
+		// 오늘(12/2) 승인, 어제는 판정 대기라 건너뛰고, 11/26~11/30 승인, 11/25 FAILED에서 끊김
+		assertEquals(6, record.currentStreak());
+		// 이번 주 월요일 11/30 ~ 오늘: 11/30, 12/2
+		assertEquals(2, record.weeklyCount());
+		assertEquals(List.of(date(12, 2), date(11, 30), date(11, 29), date(11, 28), date(11, 27)),
+				record.recent().stream().map(MemberRecord.Recent::certDate).toList());
+		assertEquals("https://img/k-2026-12-02", record.recent().get(0).imageUrl());
+	}
+
+	@Test
+	void rejectedAndFailedDaysCountAgainstTheRateAndPhotosOfThemAreHidden() {
+		targets.addMember(VIEWER, 100L, "ACTIVE");
+		targets.addMember(TARGET, 101L, "ACTIVE");
+		store.add(101L, date(11, 20), "REJECTED");
+		store.add(101L, date(11, 21), "APPROVED");
+
+		MemberRecord record = service.read(VIEWER, CHALLENGE, TARGET);
+
+		assertEquals(1, record.approvedCount());
+		assertEquals(12, record.totalCount());
+		assertEquals(8, record.certificationRate()); // 1/12 = 8.3
+		assertEquals(List.of(date(11, 21)), record.recent().stream().map(MemberRecord.Recent::certDate).toList());
+	}
+
+	@Test
+	void noObligationDaysYetMeansNoRate() {
+		targets.window = new CertificationMemberRecordTargets.Window(TODAY, TODAY.plusDays(13));
+		targets.addMember(VIEWER, 100L, "ACTIVE");
+		targets.addMember(TARGET, 101L, "ACTIVE");
+
+		MemberRecord record = service.read(VIEWER, CHALLENGE, TARGET);
+
+		assertNull(record.certificationRate());
+		assertEquals(0, record.totalCount());
+		assertEquals(0, record.currentStreak());
+	}
+
+	@Test
+	void viewerMustBeAMemberAndTargetMustExist() {
+		targets.addMember(TARGET, 101L, "ACTIVE");
+		assertEquals(CertificationErrorCode.FEED_NOT_MEMBER,
+				assertThrows(BusinessException.class, () -> service.read(VIEWER, CHALLENGE, TARGET)).getErrorCode());
+
+		targets.addMember(VIEWER, 100L, "ACTIVE");
+		assertEquals(CommonErrorCode.RESOURCE_NOT_FOUND,
+				assertThrows(BusinessException.class, () -> service.read(VIEWER, CHALLENGE, 99L)).getErrorCode());
+	}
+
+	@Test
+	void unknownChallengeIsNotFound() {
+		targets.window = null;
+
+		assertEquals(CommonErrorCode.RESOURCE_NOT_FOUND,
+				assertThrows(BusinessException.class, () -> service.read(VIEWER, CHALLENGE, TARGET)).getErrorCode());
+	}
+
+	@Test
+	void ratesRoundHalfUpToWholePercent() {
+		assertEquals(92, ReadMemberRecordService.rate(11, 12));
+		assertEquals(67, ReadMemberRecordService.rate(2, 3));
+		assertEquals(13, ReadMemberRecordService.rate(1, 8)); // 12.5 → 13
+		assertEquals(100, ReadMemberRecordService.rate(5, 5));
+		assertNull(ReadMemberRecordService.rate(0, 0));
+	}
+
+	private static LocalDate date(int month, int day) {
+		return LocalDate.of(2026, month, day);
+	}
+
+	private static class FakeTargets implements CertificationMemberRecordTargets {
+
+		Window window = new Window(START, START.plusDays(24));
+		private final Map<Long, Member> members = new HashMap<>();
+
+		void addMember(long userId, long participationId, String status) {
+			members.put(userId, new Member(participationId, userId, status, "MEMBER", userId == TARGET ? "다연" : "조회자", null));
+		}
+
+		@Override
+		public Optional<Window> findWindow(long challengeId) {
+			return Optional.ofNullable(window);
+		}
+
+		@Override
+		public Optional<Member> findMember(long challengeId, long userId) {
+			return Optional.ofNullable(members.get(userId));
+		}
+	}
+
+	private static class FakeStore implements CertificationMemberRecordStore {
+
+		private final List<Row> rows = new ArrayList<>();
+		private final Map<Long, List<Row>> byParticipation = new HashMap<>();
+		private long sequence;
+
+		void add(long participationId, LocalDate certDate, String status) {
+			boolean photo = !status.equals("FAILED");
+			Row row = new Row(++sequence, certDate, status, photo ? "k-" + certDate : null);
+			rows.add(row);
+			byParticipation.computeIfAbsent(participationId, id -> new ArrayList<>()).add(row);
+		}
+
+		@Override
+		public List<Row> findByParticipation(long participationId) {
+			return byParticipation.getOrDefault(participationId, List.of()).stream()
+					.sorted((a, b) -> b.certDate().compareTo(a.certDate()))
+					.toList();
+		}
+	}
+
+	@Test
+	void streakIgnoresTodayAndPendingButStopsAtFailure() {
+		var window = new CertificationMemberRecordTargets.Window(START, START.plusDays(24));
+
+		assertEquals(0, ReadMemberRecordService.currentStreak(window, TODAY, Set.of(), Set.of()));
+		assertEquals(2, ReadMemberRecordService.currentStreak(window, TODAY,
+				Set.of(date(12, 1), date(11, 30)), Set.of()));
+		assertEquals(1, ReadMemberRecordService.currentStreak(window, TODAY,
+				Set.of(date(12, 1), date(11, 29)), Set.of()));
+	}
+}

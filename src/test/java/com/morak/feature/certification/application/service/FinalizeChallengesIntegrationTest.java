@@ -50,6 +50,7 @@ class FinalizeChallengesIntegrationTest {
 
 	@BeforeEach
 	void setUp() {
+		jdbc.sql("DELETE FROM morak.user_medal").update();
 		jdbc.sql("DELETE FROM morak.participation_result").update();
 		jdbc.sql("DELETE FROM morak.certification_image").update();
 		jdbc.sql("DELETE FROM morak.certification").update();
@@ -79,6 +80,22 @@ class FinalizeChallengesIntegrationTest {
 				members(challenge));
 		assertEquals(List.of("1:7/7:7/7:true", "2:6/7:3/3:true", "3:2/2:2/2:false"), results(challenge));
 		assertEquals(LocalDateTime.ofInstant(DAY_AFTER_END, ZoneOffset.UTC), finalizedAt(challenge));
+	}
+
+	@Test
+	void completionGrantsTheFirstMedalOnlyToCompletersAndRerunsDoNotDuplicateIt() {
+		long challenge = challenge("IN_PROGRESS", "2026-11-26", 0);
+		long host = participant(challenge, 1, "HOST", "ACTIVE", null);
+		long expelled = participant(challenge, 3, "MEMBER", "EXPELLED", LocalDateTime.of(2026, 11, 22, 3, 5));
+		for (int d = 20; d <= 26; d++) {
+			cert(challenge, host, d, "APPROVED");
+		}
+		cert(challenge, expelled, 20, "APPROVED");
+
+		assertEquals(1, service(DAY_AFTER_END).run());
+		assertEquals(0, service(DAY_AFTER_END.plusSeconds(86_400)).run());
+		// 이미 받은 메달은 챌린지가 달라도 다시 만들지 않는다(같은 확정을 한 번 더 불러도 같은 결과).
+		assertEquals(List.of("1:COMPLETE_1"), medals());
 	}
 
 	@Test
@@ -212,6 +229,14 @@ class FinalizeChallengesIntegrationTest {
 					|| ':' || completed
 				FROM morak.participation_result WHERE challenge_id = :id ORDER BY user_id
 				""").param("id", challengeId).query(String.class).list();
+	}
+
+	/** 사용자:메달 코드 */
+	private List<String> medals() {
+		return jdbc.sql("""
+				SELECT um.user_id || ':' || m.code FROM morak.user_medal um
+				JOIN morak.medal m ON m.id = um.medal_id ORDER BY um.user_id, m.id
+				""").query(String.class).list();
 	}
 
 	private LocalDateTime finalizedAt(long challengeId) {

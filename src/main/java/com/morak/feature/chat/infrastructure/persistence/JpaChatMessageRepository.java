@@ -1,6 +1,7 @@
 package com.morak.feature.chat.infrastructure.persistence;
 
 import com.morak.feature.chat.domain.entity.ChatMessage;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -23,4 +24,8 @@ public interface JpaChatMessageRepository extends JpaRepository<ChatMessage, Lon
 	@Query("select m from ChatMessage m where m.challengeId = :challengeId and m.id > :afterId order by m.id asc")
 	List<ChatMessage> findAfter(
 			@Param("challengeId") Long challengeId, @Param("afterId") Long afterId, Pageable pageable);
+
+	@Query("select max(m.id) from ChatMessage m where m.challengeId = :challengeId and m.createdAt <= :createdAt")
+	Optional<Long> findLastIdAtOrBefore(
+			@Param("challengeId") Long challengeId, @Param("createdAt") LocalDateTime createdAt);
 }

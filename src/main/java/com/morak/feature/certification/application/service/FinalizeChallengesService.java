@@ -76,6 +76,7 @@ public class FinalizeChallengesService {
 		List<Result> results = members.stream().map(FinalizeChallengesService::toResult).toList();
 		targets.completeActive(challengeId, now);
 		targets.recordResults(results, now);
+		targets.grantCompletionMedals(challengeId, now);
 		targets.end(challengeId);
 		log.info("결과 확정: challengeId={}, members={}", challengeId, members.size());
 		return true;

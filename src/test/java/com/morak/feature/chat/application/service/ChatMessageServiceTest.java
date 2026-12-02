@@ -240,10 +240,66 @@ class ChatMessageServiceTest {
 				() -> service.list(CHALLENGE, 10L, 3L, 1L, null)).getErrorCode());
 	}
 
+	@Test
+	void expelledParticipantReadsOnlyUntilTheExpelTime() {
+		reader.addParticipant(10L, 100L, "MEMBER", "ACTIVE", "모락");
+		reader.addReadOnly(12L, 102L, "EXPELLED", Instant.parse("2026-11-05T06:00:00Z"));
+		send(service("2026-11-05T05:00:00Z"), 10L, "a");
+		send(service("2026-11-05T06:00:00Z"), 10L, "b");
+		send(service("2026-11-05T07:00:00Z"), 10L, "c");
+		ChatMessageService service = service("2026-11-05T08:00:00Z");
+
+		assertEquals(List.of("a", "b"), contents(service.list(CHALLENGE, 12L, null, null, null)));
+		// 커서로 가져와도 퇴장 이후 메시지는 나오지 않는다.
+		assertEquals(List.of("a", "b"), contents(service.list(CHALLENGE, 12L, 99L, null, null)));
+		assertEquals(List.of("b"), contents(service.list(CHALLENGE, 12L, null, 1L, null)));
+		assertEquals(List.of("a"), contents(service.list(CHALLENGE, 12L, 2L, null, null)));
+		assertEquals(List.of("c"), contents(service.list(CHALLENGE, 10L, null, 2L, null)));
+	}
+
+	@Test
+	void expelledParticipantWithNoMessagesBeforeExpelReadsNothing() {
+		reader.addParticipant(10L, 100L, "MEMBER", "ACTIVE", "모락");
+		reader.addReadOnly(12L, 102L, "EXPELLED", Instant.parse("2026-11-05T04:00:00Z"));
+		send(service("2026-11-05T05:00:00Z"), 10L, "late");
+
+		assertTrue(service("2026-11-05T08:00:00Z").list(CHALLENGE, 12L, null, null, null).isEmpty());
+	}
+
+	@Test
+	void earlyEndedParticipantReadsEverythingButCannotSend() {
+		reader.addParticipant(10L, 100L, "MEMBER", "ACTIVE", "모락");
+		reader.addReadOnly(13L, 103L, "EARLY_ENDED", Instant.parse("2026-11-05T06:00:00Z"));
+		send(service("2026-11-05T05:00:00Z"), 10L, "a");
+		send(service("2026-11-05T07:00:00Z"), 10L, "b");
+		ChatMessageService service = service("2026-11-05T08:00:00Z");
+
+		assertEquals(List.of("a", "b"), contents(service.list(CHALLENGE, 13L, null, null, null)));
+		// 전송은 기존 ChatParticipant 경로(ACTIVE만)라 그대로 막힌다.
+		assertEquals(ChatErrorCode.NOT_PARTICIPANT,
+				assertThrows(BusinessException.class, () -> send(service, 13L, "x")).getErrorCode());
+	}
+
+	private static List<String> contents(List<ChatMessageResult> results) {
+		return results.stream().map(ChatMessageResult::content).toList();
+	}
+
 	private static class FakeReader implements ChatParticipantReader {
 
 		final Map<Long, ChatParticipant> participants = new HashMap<>();
+		final Map<Long, ChatParticipant> readOnlyParticipants = new HashMap<>();
 		final Map<Long, ChatSender> senders = new HashMap<>();
+
+		/** 퇴장·조기 종료로 읽기만 되는 참가자. 전송·구독용 조회(findChatParticipant)에는 나오지 않는다. */
+		void addReadOnly(Long userId, Long participationId, String status, Instant endedAt) {
+			readOnlyParticipants.put(userId, new ChatParticipant(participationId, userId, "MEMBER", status, endedAt));
+		}
+
+		@Override
+		public Optional<ChatParticipant> findReadableParticipant(Long challengeId, Long userId) {
+			ChatParticipant readOnly = readOnlyParticipants.get(userId);
+			return readOnly != null ? Optional.of(readOnly) : findChatParticipant(challengeId, userId);
+		}
 
 		void addParticipant(Long userId, Long participationId, String role, String status, String nickname) {
 			participants.put(userId, new ChatParticipant(participationId, userId, role, status));

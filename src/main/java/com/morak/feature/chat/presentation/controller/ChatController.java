@@ -1,21 +1,32 @@
 package com.morak.feature.chat.presentation.controller;
 
+import com.morak.common.exception.BusinessException;
+import com.morak.common.exception.CommonErrorCode;
 import com.morak.common.response.ApiResponse;
 import com.morak.feature.auth.application.dto.result.LoginUser;
+import com.morak.feature.chat.application.dto.ChatRoomListResult;
+import com.morak.feature.chat.application.dto.ChatRoomListResult.RoomStatus;
 import com.morak.feature.chat.application.service.ChatMessageService;
+import com.morak.feature.chat.application.service.ChatRoomService;
 import com.morak.feature.chat.application.service.ChatTicketService;
+import com.morak.feature.chat.presentation.dto.request.ChatReadRequest;
 import com.morak.feature.chat.presentation.dto.response.ChatMessageResponse;
+import com.morak.feature.chat.presentation.dto.response.ChatRoomListResponse;
 import com.morak.feature.chat.presentation.dto.response.ChatTicketResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -25,10 +36,15 @@ public class ChatController {
 
 	private final ChatMessageService chatMessageService;
 	private final ChatTicketService chatTicketService;
+	private final ChatRoomService chatRoomService;
 
-	public ChatController(ChatMessageService chatMessageService, ChatTicketService chatTicketService) {
+	public ChatController(
+			ChatMessageService chatMessageService,
+			ChatTicketService chatTicketService,
+			ChatRoomService chatRoomService) {
 		this.chatMessageService = chatMessageService;
 		this.chatTicketService = chatTicketService;
+		this.chatRoomService = chatRoomService;
 	}
 
 	@PostMapping("/chat/ws-ticket")
@@ -55,6 +71,43 @@ public class ChatController {
 				.map(ChatMessageResponse::from)
 				.toList();
 		return ResponseEntity.ok(ApiResponse.success(messages));
+	}
+
+	@GetMapping("/chat/rooms")
+	@Operation(summary = "내 채팅방 목록",
+			description = "진행중/종료 탭별 채팅방과 마지막 메시지, 안 읽은 메시지 수를 돌려줍니다. 탭 숫자(ongoingCount, endedCount)는 "
+					+ "검색어와 무관합니다. 종료 탭은 완주·퇴장·조기 종료로 읽기 전용이 된 채팅방입니다. "
+					+ "TODO(D-51): 목록 구성·정렬·안 읽은 수는 Figma 기준 제안값입니다.")
+	public ResponseEntity<ApiResponse<ChatRoomListResponse>> rooms(
+			@AuthenticationPrincipal LoginUser loginUser,
+			@Parameter(description = "ONGOING(기본) 또는 ENDED") @RequestParam(required = false) String status,
+			@Parameter(description = "챌린지명 검색어") @RequestParam(required = false) String q) {
+		ChatRoomListResult result = chatRoomService.list(userId(loginUser), parseStatus(status), q);
+		return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+				.body(ApiResponse.success(ChatRoomListResponse.from(result)));
+	}
+
+	@PutMapping("/challenges/{challengeId}/chat/read")
+	@Operation(summary = "채팅방 읽음 위치 저장",
+			description = "여기까지 읽었다고 표시해 채팅방 목록의 안 읽은 수를 줄입니다. lastReadMessageId가 없거나 본문이 비어 있으면 "
+					+ "지금 마지막 메시지까지 읽은 것으로 봅니다. 읽음 위치는 앞으로만 움직입니다.")
+	public ResponseEntity<ApiResponse<Map<String, Object>>> markRead(
+			@AuthenticationPrincipal LoginUser loginUser,
+			@PathVariable Long challengeId,
+			@RequestBody(required = false) ChatReadRequest request) {
+		chatRoomService.markRead(challengeId, userId(loginUser), request == null ? null : request.lastReadMessageId());
+		return ResponseEntity.ok(ApiResponse.successEmpty());
+	}
+
+	private static RoomStatus parseStatus(String status) {
+		if (status == null || status.isBlank()) {
+			return RoomStatus.ONGOING;
+		}
+		try {
+			return RoomStatus.valueOf(status.strip().toUpperCase(Locale.ROOT));
+		} catch (IllegalArgumentException exception) {
+			throw new BusinessException(CommonErrorCode.INVALID_REQUEST);
+		}
 	}
 
 	private Long userId(LoginUser loginUser) {
