@@ -3,6 +3,7 @@ package com.morak.feature.chat.support;
 import com.morak.feature.chat.domain.entity.ChatMessage;
 import com.morak.feature.chat.domain.repository.ChatMessageRepository;
 import java.lang.reflect.Field;
+import java.time.LocalDateTime;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
@@ -57,5 +58,13 @@ public class InMemoryChatMessageRepository implements ChatMessageRepository {
 	public List<ChatMessage> findAfter(Long challengeId, Long afterId, int limit) {
 		return messages.stream().filter(m -> m.getId() > afterId)
 				.sorted(Comparator.comparing(ChatMessage::getId)).limit(limit).toList();
+	}
+
+	@Override
+	public Optional<Long> findLastIdAtOrBefore(Long challengeId, LocalDateTime createdAtUtc) {
+		return messages.stream()
+				.filter(m -> !m.getCreatedAt().isAfter(createdAtUtc))
+				.map(ChatMessage::getId)
+				.max(Comparator.naturalOrder());
 	}
 }

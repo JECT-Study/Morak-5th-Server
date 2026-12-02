@@ -19,6 +19,10 @@ import org.springframework.stereotype.Component;
 @Component
 public class ParticipationChatReaderAdapter implements ChatParticipantReader {
 
+	/** 읽기 전용으로 남는 퇴장·조기 종료까지 포함한 채팅 열람 대상 상태. */
+	private static final Set<String> READABLE_STATUSES =
+			Set.of("ACTIVE", "EXPEL_NOTICED", "COMPLETED", "EXPELLED", "EARLY_ENDED");
+
 	private final ParticipationQuery participationQuery;
 	private final UserQuery userQuery;
 	private final ChallengeQuery challengeQuery;
@@ -34,6 +38,14 @@ public class ParticipationChatReaderAdapter implements ChatParticipantReader {
 	public Optional<ChatParticipant> findChatParticipant(Long challengeId, Long userId) {
 		return participationQuery.findJoinedParticipant(challengeId, userId)
 				.map(info -> new ChatParticipant(info.participationId(), info.userId(), info.role(), info.status()));
+	}
+
+	@Override
+	public Optional<ChatParticipant> findReadableParticipant(Long challengeId, Long userId) {
+		return participationQuery.findMyParticipation(challengeId, userId)
+				.filter(mine -> READABLE_STATUSES.contains(mine.status()))
+				.map(mine -> new ChatParticipant(
+						mine.participationId(), userId, mine.role(), mine.status(), mine.endedAt()));
 	}
 
 	@Override

@@ -2,6 +2,7 @@ package com.morak.feature.chat.infrastructure.persistence;
 
 import com.morak.feature.chat.domain.entity.ChatMessage;
 import com.morak.feature.chat.domain.repository.ChatMessageRepository;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -45,5 +46,10 @@ public class ChatMessageRepositoryAdapter implements ChatMessageRepository {
 	@Override
 	public List<ChatMessage> findAfter(Long challengeId, Long afterId, int limit) {
 		return jpaRepository.findAfter(challengeId, afterId, PageRequest.of(0, limit));
+	}
+
+	@Override
+	public Optional<Long> findLastIdAtOrBefore(Long challengeId, LocalDateTime createdAtUtc) {
+		return jpaRepository.findLastIdAtOrBefore(challengeId, createdAtUtc);
 	}
 }
