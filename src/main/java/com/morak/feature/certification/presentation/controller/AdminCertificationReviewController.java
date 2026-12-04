@@ -67,7 +67,7 @@ public class AdminCertificationReviewController {
 
 	@PostMapping("/{certificationId}/approve")
 	@Operation(summary = "인증 승인",
-			description = "미검수 인증을 승인합니다. 다른 운영진이 먼저 처리했으면 409(CERTIFICATION_ALREADY_JUDGED)이고 기존 판정은 바뀌지 않습니다.")
+			description = "미검수 인증을 승인합니다. 다른 운영진이 먼저 처리했으면 409(CERTIFICATION_ALREADY_JUDGED)이고 기존 판정은 바뀌지 않습니다. 본인 인증은 403(CERTIFICATION_SELF_REVIEW_FORBIDDEN)입니다.")
 	public ResponseEntity<ApiResponse<Detail>> approve(
 			@AuthenticationPrincipal LoginUser user, @PathVariable long certificationId) {
 		return noStore(service.approve(user.userId().value(), certificationId));
@@ -76,7 +76,7 @@ public class AdminCertificationReviewController {
 	@PostMapping("/{certificationId}/reject")
 	@Operation(summary = "인증 거절",
 			description = "미검수 인증을 거절하고 사유를 남깁니다. 사유는 필수(200자 이하)이고, 제출자에게 거절 알림(#12)이 갑니다. "
-					+ "다른 운영진이 먼저 처리했으면 409(CERTIFICATION_ALREADY_JUDGED)입니다.")
+					+ "다른 운영진이 먼저 처리했으면 409(CERTIFICATION_ALREADY_JUDGED)이고, 본인 인증은 403(CERTIFICATION_SELF_REVIEW_FORBIDDEN)입니다.")
 	public ResponseEntity<ApiResponse<Detail>> reject(
 			@AuthenticationPrincipal LoginUser user,
 			@PathVariable long certificationId,

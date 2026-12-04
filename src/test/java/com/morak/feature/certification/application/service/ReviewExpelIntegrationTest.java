@@ -1,8 +1,10 @@
 package com.morak.feature.certification.application.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.morak.common.exception.BusinessException;
 import com.morak.feature.certification.application.port.out.CertificationExpelNotices;
 import com.morak.feature.certification.application.port.out.CertificationExpelStore;
 import com.morak.feature.certification.application.port.out.CertificationExpelTargets;
@@ -11,6 +13,7 @@ import com.morak.feature.certification.application.port.out.CertificationJudgeNo
 import com.morak.feature.certification.application.port.out.CertificationJudgeStore;
 import com.morak.feature.certification.application.port.out.CertificationJudgeTargets;
 import com.morak.feature.certification.application.port.out.CertificationReviewStore;
+import com.morak.feature.certification.domain.exception.CertificationErrorCode;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDateTime;
@@ -191,6 +194,30 @@ class ReviewExpelIntegrationTest {
 		assertEquals(List.of("1:EARLY_ENDED:EARLY_ENDED:" + challenge + ":1",
 				"2:EARLY_ENDED:EARLY_ENDED:" + challenge + ":2", "3:EXPELLED:EXPELLED:" + member),
 				expelNotifications());
+	}
+
+	@Test
+	void adminCannotReviewOwnCertificationButAnotherAdminCan() {
+		long challenge = challenge();
+		participant(challenge, 1, "HOST");
+		long own = cert(challenge, participant(challenge, ADMIN, "MEMBER"), "2026-11-24", "PENDING");
+
+		assertSelfReviewForbidden(() -> review.approve(ADMIN, own));
+		assertSelfReviewForbidden(() -> review.reject(ADMIN, own, "사진이 흐려요"));
+		assertEquals("PENDING", certificationStatus(own));
+
+		review.approve(ADMIN + 1, own);
+		assertEquals("APPROVED", certificationStatus(own));
+	}
+
+	private static void assertSelfReviewForbidden(Runnable action) {
+		BusinessException error = assertThrows(BusinessException.class, action::run);
+		assertEquals(CertificationErrorCode.SELF_REVIEW_FORBIDDEN, error.getErrorCode());
+	}
+
+	private String certificationStatus(long certificationId) {
+		return jdbc.sql("SELECT status FROM morak.certification WHERE id = :id").param("id", certificationId)
+				.query(String.class).single();
 	}
 
 	private long challenge() {
