@@ -24,6 +24,13 @@ public interface ApplicationChallenges {
 	/** 동시 참여 한도 안에서 더 참여할 수 있는지. 위키 §4.3, O-17. */
 	boolean canJoinMore(long userId);
 
+	/**
+	 * 비공개 챌린지의 초대 코드가 맞는지 확인한다. 틀린 코드는 초대 코드 조회와 같은 실패 횟수에 더한다(위키 §4.2, D-40).
+	 *
+	 * @throws com.morak.common.exception.RateLimitedException 실패 한도를 넘었으면 맞는 코드여도 던진다
+	 */
+	boolean matchesInviteCode(long userId, ChallengeInfo challenge, String inviteCode);
+
 	record ChallengeInfo(
 			long challengeId,
 			long ownerUserId,

@@ -140,6 +140,7 @@ class ApplyParticipationServiceTest {
 		givenChallenge(info(true, "123456", true, 0));
 		givenSavedWithId(44L);
 		when(challenges.canJoinMore(USER)).thenReturn(true);
+		when(challenges.matchesInviteCode(USER, info(true, "123456", true, 0), "123456")).thenReturn(true);
 
 		assertEquals(44L, service.apply(USER, CHALLENGE, null, "123456"));
 	}
