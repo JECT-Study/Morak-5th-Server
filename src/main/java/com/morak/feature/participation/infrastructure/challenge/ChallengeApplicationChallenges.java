@@ -1,7 +1,10 @@
 package com.morak.feature.participation.infrastructure.challenge;
 
+import com.morak.common.exception.RateLimitedException;
 import com.morak.feature.challenge.application.command.ChallengeCommand;
 import com.morak.feature.challenge.application.command.ChallengeCommand.ChallengeForApplication;
+import com.morak.feature.challenge.application.port.out.InviteCodeAttemptLimiter;
+import com.morak.feature.challenge.domain.exception.ChallengeErrorCode;
 import com.morak.feature.challenge.domain.policy.ParticipationLimitPolicy;
 import com.morak.feature.participation.application.port.out.ApplicationChallenges;
 import com.morak.feature.participation.application.query.ParticipationQuery;
@@ -15,9 +18,26 @@ class ChallengeApplicationChallenges implements ApplicationChallenges {
 	private final ChallengeCommand challengeCommand;
 	private final ParticipationQuery participationQuery;
 
-	ChallengeApplicationChallenges(ChallengeCommand challengeCommand, ParticipationQuery participationQuery) {
+	private final InviteCodeAttemptLimiter attemptLimiter;
+
+	ChallengeApplicationChallenges(ChallengeCommand challengeCommand, ParticipationQuery participationQuery,
+			InviteCodeAttemptLimiter attemptLimiter) {
 		this.challengeCommand = challengeCommand;
 		this.participationQuery = participationQuery;
+		this.attemptLimiter = attemptLimiter;
+	}
+
+	// TODO(D-40): 지원 API의 초대 코드도 조회와 같은 횟수로 제한하는 것은 PM 확인 전 제안이다.
+	@Override
+	public boolean matchesInviteCode(long userId, ChallengeInfo challenge, String inviteCode) {
+		var decision = attemptLimiter.tryAcquire(userId);
+		if (!decision.allowed()) {
+			throw new RateLimitedException(ChallengeErrorCode.INVITE_CODE_ATTEMPTS_EXCEEDED, decision.retryAfter(),
+					"userId=" + userId);
+		}
+		boolean matches = challenge.inviteCode().equals(inviteCode);
+		attemptLimiter.release(userId, !matches);
+		return matches;
 	}
 
 	@Override
