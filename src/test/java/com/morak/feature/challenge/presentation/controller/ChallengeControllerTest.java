@@ -90,6 +90,21 @@ class ChallengeControllerTest {
 	}
 
 	@Test
+	void adminCannotCreateOrApplyButCanUseOtherApis() throws Exception {
+		var admin = authentication(new UsernamePasswordAuthenticationToken(
+				new LoginUser(new AuthUserId(1L), true, true), null, List.of()));
+
+		mvc.perform(post("/challenges").contentType(MediaType.APPLICATION_JSON).content("{}").with(admin))
+				.andExpect(status().isForbidden());
+		mvc.perform(post("/challenges/10/applications").with(admin))
+				.andExpect(status().isForbidden());
+		mvc.perform(get("/challenges/categories").with(admin))
+				.andExpect(status().isOk());
+
+		verifyNoInteractions(createService);
+	}
+
+	@Test
 	void createAndRescheduleRejectMissingFields() throws Exception {
 		mvc.perform(post("/challenges").contentType(MediaType.APPLICATION_JSON).content("{}").with(loggedIn(true)))
 				.andExpect(status().isBadRequest());
