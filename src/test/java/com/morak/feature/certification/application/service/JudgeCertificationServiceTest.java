@@ -119,7 +119,7 @@ class JudgeCertificationServiceTest {
 		assertEquals(new JudgedCertification(1L, "APPROVED"), service.approve(DEPUTY.userId(), CHALLENGE, 1L));
 		verify(store).judge(3L, "APPROVED", HOST.userId(), null, NOW);
 		verify(store).judge(1L, "APPROVED", DEPUTY.userId(), null, NOW);
-		// 커밋 뒤 승인된 제출자에게 개인 인증 메달(위키 §4.1, D-50)
+		// 커밋 뒤 승인된 제출자에게 개인 인증 메달(위키 §4.1, D-54)
 		verify(events).publishEvent(new CertificationApprovedEvent(CHALLENGE, List.of(MEMBER.participationId()), NOW));
 		verify(events).publishEvent(new CertificationApprovedEvent(CHALLENGE, List.of(HOST.participationId()), NOW));
 	}

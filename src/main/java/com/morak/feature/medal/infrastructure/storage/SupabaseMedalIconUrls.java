@@ -7,7 +7,7 @@ import org.springframework.stereotype.Component;
 /**
  * 메달 아이콘은 Supabase 공개 버킷의 폴더에 둔다. 업로드는 운영진이 직접 하고 서버는 공개 URL만 만든다.
  * 폴더 이름은 설정으로 받고, DB의 icon_key에는 폴더를 뺀 파일 이름만 둔다. 폴더가 비어 있으면 버킷 루트로 본다.
- * TODO(D-49): 버킷·폴더 이름과 파일 이름은 아직 정해지지 않아 마이그레이션의 icon_key 규칙(예: completion-1.png)으로 가정했다.
+ * TODO(D-53): 버킷·폴더 이름과 파일 이름은 아직 정해지지 않아 마이그레이션의 icon_key 규칙(예: completion-1.png)으로 가정했다.
  */
 @Component
 class SupabaseMedalIconUrls implements MedalIconUrls {

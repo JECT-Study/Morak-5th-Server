@@ -77,7 +77,7 @@ public class AutoApproveCertificationsService {
 		if (approved.isEmpty()) {
 			return 0;
 		}
-		// 자동 승인도 승인과 같이 커밋 뒤 개인 인증 메달을 준다(위키 §4.1). TODO(D-50): 퇴장일 제출은 경고 대상이 아니라 여기 빠져
+		// 자동 승인도 승인과 같이 커밋 뒤 개인 인증 메달을 준다(위키 §4.1). TODO(D-54): 퇴장일 제출은 경고 대상이 아니라 여기 빠져
 		// 있어, 그 승인으로 기준에 닿으면 다음 승인 때 받는다.
 		events.publishEvent(new CertificationApprovedEvent(challengeId,
 				approved.stream().map(ApprovedDay::participationId).distinct().toList(), now));

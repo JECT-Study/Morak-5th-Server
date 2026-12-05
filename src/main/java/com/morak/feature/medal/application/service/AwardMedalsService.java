@@ -30,7 +30,7 @@ import org.springframework.transaction.annotation.Transactional;
  * 남겨 별도 잠금은 없다. 그래서 업무 트랜잭션 안에서 커밋 전에 부르면 안 된다. 동시에 승인된 다른 인증을 보지 못해 레벨을 놓칠 수 있다.
  * 사용자 번호 순, 메달 종류·레벨 순으로 저장해 같은 메달을 기다리는 트랜잭션끼리 교착이 생기지 않는다.
  *
- * <p>TODO(D-50): 커밋 뒤 따로 지급, 같은 메달은 사용자당 한 번((user_id, medal_id) 유니크), 메달을 받게 한 챌린지를 challenge_id로
+ * <p>TODO(D-54): 커밋 뒤 따로 지급, 같은 메달은 사용자당 한 번((user_id, medal_id) 유니크), 메달을 받게 한 챌린지를 challenge_id로
  * 남기는 것은 제안이다.
  */
 @Service

@@ -40,7 +40,7 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.utility.DockerImageName;
 
 /**
- * 메달 지급(위키 §4.1, D-50)을 실제 결과 확정·인증 승인 흐름과 PostgreSQL로 검증한다. 메달은 각 흐름이 커밋된 뒤 리스너가 같은
+ * 메달 지급(위키 §4.1, D-54)을 실제 결과 확정·인증 승인 흐름과 PostgreSQL로 검증한다. 메달은 각 흐름이 커밋된 뒤 리스너가 같은
  * 스레드에서 주므로 흐름이 끝나면 바로 보인다. 메달 25개는 마이그레이션이 넣은 행을 쓴다. Docker가 실행 중이어야 한다.
  * 7일 챌린지(11/20~11/26)이고 정상 종료 확정 시각은 종료일 다음 날 11/27 12:05 KST다.
  */

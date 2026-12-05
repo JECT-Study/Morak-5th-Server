@@ -18,7 +18,7 @@ import org.springframework.transaction.event.TransactionalEventListener;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * 인증 승인·결과 확정이 커밋된 뒤 메달을 준다(위키 §4.1, D-50). 메달은 핵심 흐름보다 덜 중요해서 승인·결과 확정과 트랜잭션을 나눴다.
+ * 인증 승인·결과 확정이 커밋된 뒤 메달을 준다(위키 §4.1, D-54). 메달은 핵심 흐름보다 덜 중요해서 승인·결과 확정과 트랜잭션을 나눴다.
  * 지급이 실패해도 승인·확정은 그대로이고 로그만 남는다. 누적 횟수를 지급할 때마다 다시 세므로 빠진 레벨은 그 사람의 다음 승인·완주 때
  * 채워진다.
  *

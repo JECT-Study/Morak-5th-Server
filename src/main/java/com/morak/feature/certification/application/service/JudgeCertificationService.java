@@ -94,7 +94,7 @@ public class JudgeCertificationService {
 		}).toList();
 	}
 
-	/** 제출자의 개인 인증 메달(위키 §4.1)은 승인이 커밋된 뒤 메달 모듈이 따로 준다(D-50). */
+	/** 제출자의 개인 인증 메달(위키 §4.1)은 승인이 커밋된 뒤 메달 모듈이 따로 준다(D-54). */
 	@Transactional
 	public JudgedCertification approve(long userId, long challengeId, long certificationId) {
 		Target target = judge(userId, challengeId, certificationId, APPROVED, null);

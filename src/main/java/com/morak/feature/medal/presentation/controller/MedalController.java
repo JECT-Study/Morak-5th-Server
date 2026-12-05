@@ -25,7 +25,7 @@ public class MedalController {
 		this.myMedalsService = myMedalsService;
 	}
 
-	// TODO(D-49): 전체 목록 조회용. 받았는지는 GET /medals/me로 따로 조회한다.
+	// TODO(D-53): 전체 목록 조회용. 받았는지는 GET /medals/me로 따로 조회한다.
 	@GetMapping("/medals")
 	@Operation(summary = "전체 메달 조회",
 			description = "어떤 메달이 있는지 종류별로 반환합니다. 종류는 화면 표시 순서, 메달은 레벨 오름차순입니다. "
@@ -34,7 +34,7 @@ public class MedalController {
 		return ResponseEntity.ok(ApiResponse.success(MedalCatalogResponse.from(catalogService.read())));
 	}
 
-	// TODO(D-49): 내 프로필용. 타인 프로필(GET /users/{userId})의 medals와 같은 기준이다.
+	// TODO(D-53): 내 프로필용. 타인 프로필(GET /users/{userId})의 medals와 같은 기준이다.
 	@GetMapping("/medals/me")
 	@Operation(summary = "내 메달 조회",
 			description = "내가 받은 메달을 종류마다 가장 높은 레벨 하나씩, 받은 순서로 반환합니다. "
