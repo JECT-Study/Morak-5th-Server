@@ -91,17 +91,20 @@ class ApplicantProfileQueryIntegrationTest {
 	}
 
 	@Test
-	void earnedMedalsAreListedOncePerMedalInEarnedOrder() {
-		long medal1 = medal("COMPLETE_1", "완주 메달 1-1");
-		long medal2 = medal("COMPLETE_3", "완주 메달 1-2");
-		userMedal(7L, medal2, 1L, T0.plusDays(2));
-		userMedal(7L, medal1, 1L, T0.plusDays(1));
-		userMedal(7L, medal1, 2L, T0.plusDays(3));
+	void earnedMedalsShowOnlyHighestLevelPerCategoryInEarnedOrder() {
+		long completion1 = medal("COMPLETION_1", "완주의 불꽃", "COMPLETION", 1);
+		long completion2 = medal("COMPLETION_2", "완주의 불꽃", "COMPLETION", 2);
+		long host1 = medal("HOST_1", "리더의 불꽃", "HOST", 1);
+		userMedal(7L, host1, 1L, T0.plusDays(1));
+		userMedal(7L, completion1, 1L, T0.plusDays(2));
+		userMedal(7L, completion2, 3L, T0.plusDays(4));
 
 		Map<Long, List<MedalInfo>> medals = medalQuery.findEarnedByUserIds(List.of(7L, 8L));
 
+		// 완주는 Lv.2만 남고, 순서는 각 메달을 받은 시각 순이다.
 		assertEquals(
-				List.of(new MedalInfo("COMPLETE_1", "완주 메달 1-1", null), new MedalInfo("COMPLETE_3", "완주 메달 1-2", null)),
+				List.of(new MedalInfo("HOST_1", "HOST", 1, "리더의 불꽃", null),
+						new MedalInfo("COMPLETION_2", "COMPLETION", 2, "완주의 불꽃", null)),
 				medals.get(7L));
 		assertFalse(medals.containsKey(8L));
 		assertTrue(medalQuery.findEarnedByUserIds(List.of()).isEmpty());
@@ -194,10 +197,15 @@ class ApplicantProfileQueryIntegrationTest {
 		}
 	}
 
-	private long medal(String code, String name) {
-		return jdbc.sql("INSERT INTO morak.medal (code, name) VALUES (:code, :name) RETURNING id")
+	private long medal(String code, String name, String category, int level) {
+		return jdbc.sql("""
+				INSERT INTO morak.medal (code, name, category, level, threshold)
+				VALUES (:code, :name, :category, :level, :level) RETURNING id
+				""")
 				.param("code", code)
 				.param("name", name)
+				.param("category", category)
+				.param("level", level)
 				.query(Long.class)
 				.single();
 	}

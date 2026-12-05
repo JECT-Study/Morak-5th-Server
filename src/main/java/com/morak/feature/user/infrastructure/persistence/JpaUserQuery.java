@@ -29,4 +29,10 @@ public class JpaUserQuery implements UserQuery {
 		}
 		return result;
 	}
+
+	@Override
+	@Transactional(readOnly = true)
+	public boolean isProfileVisible(long userId) {
+		return jpaRepository.findById(userId).filter(user -> user.isActive() && user.isOnboarded()).isPresent();
+	}
 }

@@ -9,5 +9,8 @@ public interface UserQuery {
 	/** userId -> 표시용 프로필. 존재하지 않는 id는 결과에 없다. */
 	Map<Long, UserProfile> findProfilesByIds(Collection<Long> userIds);
 
+	/** 프로필을 보여 줄 수 있는 사용자인지(있고, 탈퇴하지 않았고, 온보딩을 마침). 타인 프로필(D-32 ③)과 같은 기준이다. */
+	boolean isProfileVisible(long userId);
+
 	record UserProfile(Long userId, String nickname, String profileImageUrl) {}
 }

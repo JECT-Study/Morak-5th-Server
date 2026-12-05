@@ -60,6 +60,13 @@ public interface ParticipationQuery {
 	/** userId -> 종료된 참가 기록(완주·중도 실패 횟수). 기록이 없는 사용자는 결과에 없다. 위키 §4.1. */
 	Map<Long, ParticipationRecord> findRecordsByUserIds(Collection<Long> userIds);
 
+	/**
+	 * userId -> 메달 집계용 완주 횟수(위키 §4.1 메달). 모두 완주(COMPLETED)한 참가만 센다. 완주한 적이 없는 사용자는 결과에 없다.
+	 *
+	 * @param groupMinMembers 5인 이상 완주로 셀 그 챌린지의 완주 인원 하한(종료 시점에 남은 참여자 = 완주자)
+	 */
+	Map<Long, CompletionCounts> findCompletionCountsByUserIds(Collection<Long> userIds, int groupMinMembers);
+
 	// ---- 내 참가 상태 ----
 
 	/** 내가 이 챌린지에 낸 신청·참여 정보. 상태와 무관하게 반환한다(재지원 불가 판단에 쓴다). 없으면 empty. */
@@ -108,6 +115,17 @@ public interface ParticipationQuery {
 	 * @param expelledCount 개인 실패 누적으로 퇴장한 챌린지 수(EXPELLED). 중도 실패 횟수다
 	 */
 	record ParticipationRecord(int completedCount, int expelledCount) {}
+
+	/**
+	 * 사용자의 메달 집계용 완주 횟수.
+	 *
+	 * @param completedCount 완주한 챌린지 수. {@link ParticipationRecord#completedCount()}와 같다
+	 * @param groupCompletedCount 완주자가 하한 이상인 챌린지를 완주한 수
+	 * @param hostCompletedCount 종료 시점 방장(role=HOST)으로 완주한 수. 중간에 방장을 넘기고 나간 사람은 MEMBER라 빠진다
+	 * @param perfectCompletedCount 결과(participation_result)의 승인 수가 의무 일수(1일 이상)와 같은 완주 수. 인증률 100%다
+	 */
+	record CompletionCounts(int completedCount, int groupCompletedCount, int hostCompletedCount,
+			int perfectCompletedCount) {}
 
 	/** 로그인한 사용자 본인의 참가 정보. 상세 화면의 버튼 상태와 내 챌린지 목록에 쓴다. */
 	record MyParticipation(

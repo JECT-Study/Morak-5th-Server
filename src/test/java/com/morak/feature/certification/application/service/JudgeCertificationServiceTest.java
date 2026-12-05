@@ -24,6 +24,8 @@ import com.morak.feature.certification.application.port.out.CertificationJudgeTa
 import com.morak.feature.certification.application.port.out.CertificationJudgeTargets.Challenge;
 import com.morak.feature.certification.application.port.out.CertificationJudgeTargets.Member;
 import com.morak.feature.certification.application.port.out.CertificationJudgeTargets.Profile;
+import com.morak.feature.certification.application.dto.event.CertificationApprovedEvent;
+import org.springframework.context.ApplicationEventPublisher;
 import com.morak.feature.certification.domain.exception.CertificationErrorCode;
 import java.time.Clock;
 import java.time.Instant;
@@ -54,7 +56,8 @@ class JudgeCertificationServiceTest {
 	private final CertificationJudgeStore store = mock(CertificationJudgeStore.class);
 	private final CertificationJudgeNotices notices = mock(CertificationJudgeNotices.class);
 	private final CertificationImageUrls urls = mock(CertificationImageUrls.class);
-	private final JudgeCertificationService service = new JudgeCertificationService(targets, store, notices, urls,
+	private final ApplicationEventPublisher events = mock(ApplicationEventPublisher.class);
+	private final JudgeCertificationService service = new JudgeCertificationService(targets, store, notices, events, urls,
 			Clock.fixed(NOW, ZoneOffset.UTC));
 
 	private List<Member> members = List.of(HOST, DEPUTY, MEMBER, MEMBER2);
@@ -116,6 +119,9 @@ class JudgeCertificationServiceTest {
 		assertEquals(new JudgedCertification(1L, "APPROVED"), service.approve(DEPUTY.userId(), CHALLENGE, 1L));
 		verify(store).judge(3L, "APPROVED", HOST.userId(), null, NOW);
 		verify(store).judge(1L, "APPROVED", DEPUTY.userId(), null, NOW);
+		// 커밋 뒤 승인된 제출자에게 개인 인증 메달(위키 §4.1, D-54)
+		verify(events).publishEvent(new CertificationApprovedEvent(CHALLENGE, List.of(MEMBER.participationId()), NOW));
+		verify(events).publishEvent(new CertificationApprovedEvent(CHALLENGE, List.of(HOST.participationId()), NOW));
 	}
 
 	@Test
@@ -176,6 +182,7 @@ class JudgeCertificationServiceTest {
 				Optional.of(new JudgeRow(3L, CHALLENGE, MEMBER.participationId(), DAY, "APPROVED", DUE)));
 
 		assertError(CertificationErrorCode.ALREADY_JUDGED, () -> service.approve(HOST.userId(), CHALLENGE, 3L));
+		verify(events, never()).publishEvent(any(Object.class));
 	}
 
 	@Test
@@ -197,6 +204,7 @@ class JudgeCertificationServiceTest {
 				service.reject(HOST.userId(), CHALLENGE, 3L, "  사진이 흐려요 "));
 		// 7일 챌린지의 퇴장 기준 2회 - 실패 1회
 		verify(notices).rejected(MEMBER.userId(), CHALLENGE, 3L, "테스트 챌린지", DAY, 1);
+		verify(events, never()).publishEvent(any(Object.class));
 	}
 
 	@Test

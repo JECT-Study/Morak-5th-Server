@@ -20,6 +20,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Bean;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -54,6 +55,7 @@ class ExpelFailedParticipantsIntegrationTest {
 	@Autowired private PlatformTransactionManager transactionManager;
 	@Autowired private CertificationFinalizeStore finalizeStore;
 	@Autowired private CertificationFinalizeTargets finalizeTargets;
+	@Autowired private ApplicationEventPublisher events;
 
 	private ExpelFailedParticipantsService service;
 
@@ -196,7 +198,7 @@ class ExpelFailedParticipantsIntegrationTest {
 
 		assertEquals(1, service.run());
 		assertEquals(2L, ownerOf(challenge));
-		assertEquals(1, new FinalizeChallengesService(finalizeStore, finalizeTargets, transactionManager,
+		assertEquals(1, new FinalizeChallengesService(finalizeStore, finalizeTargets, events, transactionManager,
 				Clock.fixed(NOW, ZoneOffset.UTC)).run());
 
 		assertEquals("ENDED", statusOf(challenge));

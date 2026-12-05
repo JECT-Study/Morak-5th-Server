@@ -6,7 +6,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.morak.feature.certification.application.port.out.CertificationMemberRecordStore;
 import com.morak.feature.chat.application.port.out.ChatRoomStore;
 import com.morak.feature.chat.domain.repository.ChatMessageRepository;
-import com.morak.feature.medal.application.port.out.MedalStore;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -24,7 +23,7 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.utility.DockerImageName;
 
 /**
- * 채팅방 목록용 집계·읽음 위치, 퇴장 시각 이전 메시지 조회, 메달 조회·지급, 팀원 기록 조회의 SQL을 실제 PostgreSQL로 검증한다.
+ * 채팅방 목록용 집계·읽음 위치, 퇴장 시각 이전 메시지 조회, 팀원 기록 조회의 SQL을 실제 PostgreSQL로 검증한다.
  * Docker가 실행 중이어야 한다.
  */
 @SpringBootTest(properties = "morak.auth.jwt.secret=integration-test-secret-integration-test-secret")
@@ -48,7 +47,6 @@ class ChatRoomStoreIntegrationTest {
 	@Autowired private JdbcClient jdbc;
 	@Autowired private ChatRoomStore roomStore;
 	@Autowired private ChatMessageRepository messages;
-	@Autowired private MedalStore medalStore;
 	@Autowired private CertificationMemberRecordStore memberRecordStore;
 
 	@BeforeEach
@@ -121,23 +119,6 @@ class ChatRoomStoreIntegrationTest {
 		assertEquals(Optional.of(b), messages.findLastIdAtOrBefore(challenge, LocalDateTime.parse("2026-12-01T02:00:00")));
 		assertEquals(Optional.of(a), messages.findLastIdAtOrBefore(challenge, LocalDateTime.parse("2026-12-01T01:59:59")));
 		assertEquals(Optional.empty(), messages.findLastIdAtOrBefore(challenge, LocalDateTime.parse("2026-12-01T00:00:00")));
-	}
-
-	@Test
-	void medalsListAllSevenWithEarnedTimeAndInsertIsIdempotentPerMedal() {
-		medalStore.insertEarned(10L, "COMPLETE_1", 1L, Instant.parse("2026-12-02T03:05:00Z"));
-		medalStore.insertEarned(10L, "COMPLETE_1", 2L, Instant.parse("2026-12-03T03:05:00Z"));
-
-		List<MedalStore.MedalRow> rows = medalStore.findAllWithEarned(10L);
-		assertEquals(7, rows.size());
-
-		assertEquals(7, rows.size());
-		rows = rows.stream().sorted(java.util.Comparator.comparing(MedalStore.MedalRow::code)).toList();
-		assertEquals("COMPLETE_1", rows.get(0).code());
-		assertEquals(Instant.parse("2026-12-02T03:05:00Z"), rows.get(0).earnedAt());
-		assertEquals(null, rows.get(1).earnedAt());
-		assertEquals(1, medalStore.findEarnedCodes(10L).size());
-		assertEquals(0, medalStore.findEarnedCodes(11L).size());
 	}
 
 	@Test

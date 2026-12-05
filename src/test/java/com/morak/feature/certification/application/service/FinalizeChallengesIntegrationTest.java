@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import com.morak.feature.certification.application.port.out.CertificationFinalizeStore;
 import com.morak.feature.certification.application.port.out.CertificationFinalizeTargets;
+import org.springframework.context.ApplicationEventPublisher;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -46,6 +47,7 @@ class FinalizeChallengesIntegrationTest {
 	@Autowired private JdbcClient jdbc;
 	@Autowired private CertificationFinalizeStore store;
 	@Autowired private CertificationFinalizeTargets targets;
+	@Autowired private ApplicationEventPublisher events;
 	@Autowired private PlatformTransactionManager transactionManager;
 
 	@BeforeEach
@@ -83,7 +85,7 @@ class FinalizeChallengesIntegrationTest {
 	}
 
 	@Test
-	void completionGrantsTheFirstMedalOnlyToCompletersAndRerunsDoNotDuplicateIt() {
+	void completionGrantsMedalsOnlyToCompletersAndRerunsDoNotDuplicateThem() {
 		long challenge = challenge("IN_PROGRESS", "2026-11-26", 0);
 		long host = participant(challenge, 1, "HOST", "ACTIVE", null);
 		long expelled = participant(challenge, 3, "MEMBER", "EXPELLED", LocalDateTime.of(2026, 11, 22, 3, 5));
@@ -94,8 +96,9 @@ class FinalizeChallengesIntegrationTest {
 
 		assertEquals(1, service(DAY_AFTER_END).run());
 		assertEquals(0, service(DAY_AFTER_END.plusSeconds(86_400)).run());
-		// 이미 받은 메달은 챌린지가 달라도 다시 만들지 않는다(같은 확정을 한 번 더 불러도 같은 결과).
-		assertEquals(List.of("1:COMPLETE_1"), medals());
+		// 확정이 커밋된 뒤 메달 리스너가 완주한 방장에게만 준다(D-54). 7일 모두 승인이라 100% 완주, 완주자 1명이라 5인 이상은 없다.
+		// 퇴장자는 받지 않고, 한 번 더 돌려도 늘지 않는다.
+		assertEquals(List.of("1:COMPLETION_1", "1:HOST_1", "1:PERFECT_COMPLETION_1"), medals());
 	}
 
 	@Test
@@ -158,7 +161,8 @@ class FinalizeChallengesIntegrationTest {
 	}
 
 	private FinalizeChallengesService service(Instant now) {
-		return new FinalizeChallengesService(store, targets, transactionManager, Clock.fixed(now, ZoneOffset.UTC));
+		return new FinalizeChallengesService(store, targets, events, transactionManager,
+				Clock.fixed(now, ZoneOffset.UTC));
 	}
 
 	private long challenge(String status, String endDate, int pointAmount) {
@@ -235,7 +239,7 @@ class FinalizeChallengesIntegrationTest {
 	private List<String> medals() {
 		return jdbc.sql("""
 				SELECT um.user_id || ':' || m.code FROM morak.user_medal um
-				JOIN morak.medal m ON m.id = um.medal_id ORDER BY um.user_id, m.id
+				JOIN morak.medal m ON m.id = um.medal_id ORDER BY um.user_id, m.code
 				""").query(String.class).list();
 	}
 
