@@ -6,7 +6,7 @@ import java.util.List;
 public interface ChallengeMemberReader {
 
 	/**
-	 * 참여 확정자(ACTIVE, COMPLETED, EARLY_ENDED. 승인 대기·퇴장·거절 제외)를 합류 순서로 반환한다. 방장이 맨 앞이다.
+	 * 참여 확정자(ACTIVE, COMPLETED, EARLY_ENDED. 승인 대기·퇴장 고려 대상·퇴장·거절 제외)를 합류 순서로 반환한다. 방장이 맨 앞이다.
 	 * role은 위키 §5 enum 문자열(HOST, DEPUTY, MEMBER) 그대로다.
 	 */
 	List<ChallengeMember> findMembers(long challengeId);

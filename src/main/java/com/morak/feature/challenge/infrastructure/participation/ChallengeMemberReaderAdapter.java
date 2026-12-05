@@ -15,6 +15,9 @@ import org.springframework.stereotype.Component;
 @Component
 class ChallengeMemberReaderAdapter implements ChallengeMemberReader {
 
+	/** {@code ParticipationQuery.findMembers}는 폐지된 EXPEL_NOTICED도 돌려주므로 포트 계약에 맞게 한 번 더 거른다. */
+	private static final Set<String> MEMBER_STATUSES = Set.of("ACTIVE", "COMPLETED", "EARLY_ENDED");
+
 	private final ParticipationQuery participationQuery;
 	private final UserQuery userQuery;
 
@@ -25,7 +28,9 @@ class ChallengeMemberReaderAdapter implements ChallengeMemberReader {
 
 	@Override
 	public List<ChallengeMember> findMembers(long challengeId) {
-		List<ParticipantSummary> members = participationQuery.findMembers(challengeId);
+		List<ParticipantSummary> members = participationQuery.findMembers(challengeId).stream()
+				.filter(member -> MEMBER_STATUSES.contains(member.status()))
+				.toList();
 		if (members.isEmpty()) {
 			return List.of();
 		}

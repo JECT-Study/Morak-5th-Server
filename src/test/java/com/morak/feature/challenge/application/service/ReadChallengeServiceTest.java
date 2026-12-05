@@ -113,6 +113,38 @@ class ReadChallengeServiceTest {
 		assertEquals(List.of(host), result.participants());
 	}
 
+	@ParameterizedTest
+	@ValueSource(strings = {"REJECTED", "INVALIDATED", "DISCARDED"})
+	void hidesPrivateChallengeParticipantsFromNotAdmittedApplicant(String status) {
+		when(challenges.findById(10L)).thenReturn(Optional.of(challenge(ChallengeVisibility.PRIVATE, 20L)));
+		when(participations.findStatus(10L, 30L)).thenReturn(Optional.of(status));
+
+		var result = service.get(10L, 30L);
+
+		assertEquals(List.of(), result.participants());
+		verifyNoInteractions(members);
+	}
+
+	@Test
+	void showsPrivateChallengeParticipantsToPendingApplicant() {
+		when(challenges.findById(10L)).thenReturn(Optional.of(challenge(ChallengeVisibility.PRIVATE, 20L)));
+		when(participations.findStatus(10L, 30L)).thenReturn(Optional.of("PENDING"));
+		var host = new ChallengeMember(20L, "방장", null, "HOST");
+		when(members.findMembers(10L)).thenReturn(List.of(host));
+
+		assertEquals(List.of(host), service.get(10L, 30L).participants());
+	}
+
+	@Test
+	void showsPublicChallengeParticipantsToRejectedApplicant() {
+		when(challenges.findById(10L)).thenReturn(Optional.of(challenge(ChallengeVisibility.PUBLIC, 20L)));
+		when(participations.findStatus(10L, 30L)).thenReturn(Optional.of("REJECTED"));
+		var host = new ChallengeMember(20L, "방장", null, "HOST");
+		when(members.findMembers(10L)).thenReturn(List.of(host));
+
+		assertEquals(List.of(host), service.get(10L, 30L).participants());
+	}
+
 	@Test
 	void doesNotReadParticipantsWhenPrivateChallengeIsForbidden() {
 		when(challenges.findById(10L)).thenReturn(Optional.of(challenge(ChallengeVisibility.PRIVATE, 20L)));

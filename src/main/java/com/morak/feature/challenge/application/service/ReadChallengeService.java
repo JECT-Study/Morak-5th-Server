@@ -9,6 +9,7 @@ import com.morak.feature.challenge.application.dto.result.ChallengeListItem;
 import com.morak.feature.challenge.application.dto.result.ChallengePage;
 import com.morak.feature.challenge.application.dto.result.ChallengeView;
 import com.morak.feature.challenge.application.port.out.ChallengeMemberReader;
+import com.morak.feature.challenge.application.port.out.ChallengeMemberReader.ChallengeMember;
 import com.morak.feature.challenge.application.port.out.ChallengeParticipationReader;
 import com.morak.feature.challenge.application.port.out.InviteCodeAttemptLimiter;
 import com.morak.feature.challenge.application.query.ChallengeReadQuery;
@@ -34,6 +35,8 @@ public class ReadChallengeService {
 	private static final int MAX_PAGE_SIZE = 100;
 	private static final Set<ChallengeStatus> ENDED_STATUSES =
 			EnumSet.of(ChallengeStatus.FINALIZING, ChallengeStatus.ENDED, ChallengeStatus.DISCARDED);
+	/** 신청 이력은 있지만 팀에 들지 못한 상태. 비공개 챌린지에서는 이 사용자에게 참여자 명단을 보여 주지 않는다(D-55). */
+	private static final Set<String> NOT_ADMITTED_STATUSES = Set.of("REJECTED", "INVALIDATED", "DISCARDED");
 	private final ChallengeReadQuery challenges;
 	private final ChallengeParticipationReader participations;
 	private final ChallengeCoverImages coverImages;
@@ -114,8 +117,16 @@ public class ReadChallengeService {
 				challenge.purpose(), challenge.commonMission(), challenge.verificationRules(), challenge.expectations(),
 				challenge.status().name(), challenge.startDate(), challenge.endDate(), challenge.capacity(), challenge.currentCount(),
 				challenge.pointAmount(), myStatus.orElse(null), canApply, coverImageUrl,
-				// TODO(D-55): 상세를 볼 수 있는 사람(공개는 비로그인 포함, 비공개는 방장·참가자·신청자·코드 진입자)에게 그대로 보여 준다.
-				members.findMembers(challenge.id()));
+				participants(challenge, myStatus));
+	}
+
+	// TODO(D-55): 상세를 볼 수 있는 사람에게 보여 주되, 비공개 챌린지에서 거절·무효·폐기된 신청자에게는 빈 목록을 준다.
+	private List<ChallengeMember> participants(ChallengeDetail challenge, Optional<String> myStatus) {
+		if (challenge.visibility() == ChallengeVisibility.PRIVATE
+				&& myStatus.filter(NOT_ADMITTED_STATUSES::contains).isPresent()) {
+			return List.of();
+		}
+		return members.findMembers(challenge.id());
 	}
 
 	private boolean canApply(ChallengeDetail challenge, Long userId, Optional<String> myStatus) {

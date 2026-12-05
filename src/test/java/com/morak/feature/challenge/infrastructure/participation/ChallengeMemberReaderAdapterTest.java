@@ -49,6 +49,16 @@ class ChallengeMemberReaderAdapterTest {
 	}
 
 	@Test
+	void excludesRetiredExpelNoticedStatus() {
+		when(participationQuery.findMembers(10L)).thenReturn(List.of(
+				new ParticipantSummary(100L, 1L, "HOST", "ACTIVE", T0),
+				new ParticipantSummary(101L, 2L, "MEMBER", "EXPEL_NOTICED", T0.plusSeconds(60))));
+		when(userQuery.findProfilesByIds(Set.of(1L))).thenReturn(Map.of(1L, new UserProfile(1L, "방장", null)));
+
+		assertEquals(List.of(new ChallengeMember(1L, "방장", null, "HOST")), adapter.findMembers(10L));
+	}
+
+	@Test
 	void skipsUserLookupWhenNoMembers() {
 		when(participationQuery.findMembers(10L)).thenReturn(List.of());
 

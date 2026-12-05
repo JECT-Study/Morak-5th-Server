@@ -139,7 +139,8 @@ public class ChallengeController {
 
 	@GetMapping("/{id}")
 	@Operation(summary = "챌린지 상세", description = "비공개 챌린지는 방장, 참가자 또는 신청자만 조회할 수 있습니다."
-			+ " participants에 참여 확정자(승인 대기·퇴장 제외)를 합류 순(방장 먼저)으로 userId·nickname·profileImageUrl·role과 함께 돌려줍니다.")
+			+ " participants에 참여 확정자(승인 대기·퇴장 제외)를 합류 순(방장 먼저)으로 userId·nickname·profileImageUrl·role과 함께 돌려줍니다."
+			+ " 비공개 챌린지에서 거절·무효·폐기된 신청자에게는 빈 목록입니다.")
 	public ResponseEntity<ApiResponse<ChallengeView>> get(@PathVariable long id,
 			@AuthenticationPrincipal LoginUser user) {
 		return ResponseEntity.ok().cacheControl(CacheControl.noStore())
@@ -148,7 +149,8 @@ public class ChallengeController {
 
 	@GetMapping("/by-code/{code}")
 	@Operation(summary = "초대 코드로 챌린지 상세 진입",
-			description = "초대 코드·초대 링크로 상세를 조회합니다. 합류하지 않으며, 지원은 참가 API를 따로 호출합니다.")
+			description = "초대 코드·초대 링크로 상세를 조회합니다. 합류하지 않으며, 지원은 참가 API를 따로 호출합니다."
+					+ " 응답은 챌린지 상세와 같아 participants(참여 확정자 목록)도 들어 있습니다.")
 	@ApiResponses({
 		@io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200", description = "조회 성공", useReturnTypeSchema = true),
 		@io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "404", description = "유효하지 않은 코드입니다"),
