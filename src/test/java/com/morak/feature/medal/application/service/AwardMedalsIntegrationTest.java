@@ -134,10 +134,10 @@ class AwardMedalsIntegrationTest {
 
 	@Test
 	void inheritedHostGetsHostMedalAndEarlierCompletionsCount() {
-		// 메달 기능 전에 완주한 챌린지 2개
+		// 메달 기능 전에 팀원으로 완주한 챌린지 2개(방장 횟수에는 들지 않는다)
 		for (int i = 0; i < 2; i++) {
 			long earlier = challenge("ENDED", "2026-11-07");
-			participant(earlier, 7, "HOST", "COMPLETED", LocalDateTime.of(2026, 11, 8, 3, 5));
+			participant(earlier, 7, "MEMBER", "COMPLETED", LocalDateTime.of(2026, 11, 8, 3, 5));
 		}
 		// 처음 개설자(8)가 퇴장해 부방장(7)이 방장을 이어받았다. 떠난 사람은 MEMBER로 내려간다.
 		long challenge = challenge("IN_PROGRESS", "2026-11-26");
