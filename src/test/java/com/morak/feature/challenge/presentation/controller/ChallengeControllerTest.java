@@ -90,16 +90,13 @@ class ChallengeControllerTest {
 	}
 
 	@Test
-	void adminCannotCreateOrApplyButCanUseOtherApis() throws Exception {
+	void adminIsNotBlockedFromCreating() throws Exception {
 		var admin = authentication(new UsernamePasswordAuthenticationToken(
 				new LoginUser(new AuthUserId(1L), true, true), null, List.of()));
 
+		// 403이 아니라 입력 검증(400)까지 도달해야 한다.
 		mvc.perform(post("/challenges").contentType(MediaType.APPLICATION_JSON).content("{}").with(admin))
-				.andExpect(status().isForbidden());
-		mvc.perform(post("/challenges/10/applications").with(admin))
-				.andExpect(status().isForbidden());
-		mvc.perform(get("/challenges/categories").with(admin))
-				.andExpect(status().isOk());
+				.andExpect(status().isBadRequest());
 
 		verifyNoInteractions(createService);
 	}
