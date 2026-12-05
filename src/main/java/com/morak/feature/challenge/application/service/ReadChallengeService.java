@@ -8,6 +8,7 @@ import com.morak.feature.challenge.application.dto.result.CategoryItem;
 import com.morak.feature.challenge.application.dto.result.ChallengeListItem;
 import com.morak.feature.challenge.application.dto.result.ChallengePage;
 import com.morak.feature.challenge.application.dto.result.ChallengeView;
+import com.morak.feature.challenge.application.port.out.ChallengeMemberReader;
 import com.morak.feature.challenge.application.port.out.ChallengeParticipationReader;
 import com.morak.feature.challenge.application.port.out.InviteCodeAttemptLimiter;
 import com.morak.feature.challenge.application.query.ChallengeReadQuery;
@@ -37,13 +38,15 @@ public class ReadChallengeService {
 	private final ChallengeParticipationReader participations;
 	private final ChallengeCoverImages coverImages;
 	private final InviteCodeAttemptLimiter attemptLimiter;
+	private final ChallengeMemberReader members;
 
 	public ReadChallengeService(ChallengeReadQuery challenges, ChallengeParticipationReader participations,
-			ChallengeCoverImages coverImages, InviteCodeAttemptLimiter attemptLimiter) {
+			ChallengeCoverImages coverImages, InviteCodeAttemptLimiter attemptLimiter, ChallengeMemberReader members) {
 		this.challenges = challenges;
 		this.participations = participations;
 		this.coverImages = coverImages;
 		this.attemptLimiter = attemptLimiter;
+		this.members = members;
 	}
 
 	public ChallengePage list(ListChallengesQuery query) {
@@ -110,7 +113,9 @@ public class ReadChallengeService {
 		return new ChallengeView(challenge.id(), challenge.title(), challenge.description(), challenge.visibility().name(), challenge.category(),
 				challenge.purpose(), challenge.commonMission(), challenge.verificationRules(), challenge.expectations(),
 				challenge.status().name(), challenge.startDate(), challenge.endDate(), challenge.capacity(), challenge.currentCount(),
-				challenge.pointAmount(), myStatus.orElse(null), canApply, coverImageUrl);
+				challenge.pointAmount(), myStatus.orElse(null), canApply, coverImageUrl,
+				// TODO(D-55): 상세를 볼 수 있는 사람(공개는 비로그인 포함, 비공개는 방장·참가자·신청자·코드 진입자)에게 그대로 보여 준다.
+				members.findMembers(challenge.id()));
 	}
 
 	private boolean canApply(ChallengeDetail challenge, Long userId, Optional<String> myStatus) {

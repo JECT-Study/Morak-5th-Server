@@ -17,6 +17,8 @@ import com.morak.common.exception.BusinessException;
 import com.morak.common.exception.CommonErrorCode;
 import com.morak.common.exception.RateLimitedException;
 import com.morak.feature.challenge.application.dto.query.ListChallengesQuery;
+import com.morak.feature.challenge.application.port.out.ChallengeMemberReader;
+import com.morak.feature.challenge.application.port.out.ChallengeMemberReader.ChallengeMember;
 import com.morak.feature.challenge.application.port.out.ChallengeParticipationReader;
 import com.morak.feature.challenge.application.port.out.InviteCodeAttemptLimiter;
 import com.morak.feature.challenge.application.port.out.InviteCodeAttemptLimiter.Decision;
@@ -44,7 +46,9 @@ class ReadChallengeServiceTest {
 	private final ChallengeParticipationReader participations = mock(ChallengeParticipationReader.class);
 	private final ChallengeCoverImages coverImages = mock(ChallengeCoverImages.class);
 	private final InviteCodeAttemptLimiter attemptLimiter = mock(InviteCodeAttemptLimiter.class);
-	private final ReadChallengeService service = new ReadChallengeService(challenges, participations, coverImages, attemptLimiter);
+	private final ChallengeMemberReader members = mock(ChallengeMemberReader.class);
+	private final ReadChallengeService service =
+			new ReadChallengeService(challenges, participations, coverImages, attemptLimiter, members);
 
 	@BeforeEach
 	void allowInviteCodeAttempts() {
@@ -83,6 +87,40 @@ class ReadChallengeServiceTest {
 
 		assertFalse(result.canApply());
 		assertEquals(null, result.myParticipationStatus());
+	}
+
+	@Test
+	void includesParticipantsInJoinOrderForAnonymousOnPublicChallenge() {
+		when(challenges.findById(10L)).thenReturn(Optional.of(challenge(ChallengeVisibility.PUBLIC, 20L)));
+		var host = new ChallengeMember(20L, "방장", "https://img.test/host", "HOST");
+		var deputy = new ChallengeMember(31L, "부방장", null, "DEPUTY");
+		when(members.findMembers(10L)).thenReturn(List.of(host, deputy));
+
+		var result = service.get(10L, null);
+
+		assertEquals(List.of(host, deputy), result.participants());
+	}
+
+	@Test
+	void includesParticipantsWhenEnteringPrivateChallengeByInviteCode() {
+		when(challenges.findByInviteCode("123456")).thenReturn(Optional.of(challenge(ChallengeVisibility.PRIVATE, 20L)));
+		when(participations.findStatus(10L, 30L)).thenReturn(Optional.empty());
+		var host = new ChallengeMember(20L, "방장", null, "HOST");
+		when(members.findMembers(10L)).thenReturn(List.of(host));
+
+		var result = service.getByInviteCode("123456", 30L);
+
+		assertEquals(List.of(host), result.participants());
+	}
+
+	@Test
+	void doesNotReadParticipantsWhenPrivateChallengeIsForbidden() {
+		when(challenges.findById(10L)).thenReturn(Optional.of(challenge(ChallengeVisibility.PRIVATE, 20L)));
+		when(participations.findStatus(10L, 30L)).thenReturn(Optional.empty());
+
+		assertThrows(BusinessException.class, () -> service.get(10L, 30L));
+
+		verifyNoInteractions(members);
 	}
 
 	@Test

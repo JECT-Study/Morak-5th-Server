@@ -138,7 +138,8 @@ public class ChallengeController {
 	}
 
 	@GetMapping("/{id}")
-	@Operation(summary = "챌린지 상세", description = "비공개 챌린지는 방장, 참가자 또는 신청자만 조회할 수 있습니다.")
+	@Operation(summary = "챌린지 상세", description = "비공개 챌린지는 방장, 참가자 또는 신청자만 조회할 수 있습니다."
+			+ " participants에 참여 확정자(승인 대기·퇴장 제외)를 합류 순(방장 먼저)으로 userId·nickname·profileImageUrl·role과 함께 돌려줍니다.")
 	public ResponseEntity<ApiResponse<ChallengeView>> get(@PathVariable long id,
 			@AuthenticationPrincipal LoginUser user) {
 		return ResponseEntity.ok().cacheControl(CacheControl.noStore())
