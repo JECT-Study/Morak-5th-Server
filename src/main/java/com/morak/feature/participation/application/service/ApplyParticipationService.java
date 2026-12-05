@@ -55,7 +55,7 @@ public class ApplyParticipationService {
 		}
 		ChallengeInfo challenge = challenges.lock(challengeId)
 				.orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND));
-		if (challenge.isPrivate() && !challenge.inviteCode().equals(inviteCode)) {
+		if (challenge.isPrivate() && !challenges.matchesInviteCode(userId, challenge, inviteCode)) {
 			throw new BusinessException(ParticipationErrorCode.INVALID_INVITE_CODE);
 		}
 		if (!challenge.recruiting()) {

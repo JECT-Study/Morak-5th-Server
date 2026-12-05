@@ -1,5 +1,11 @@
--- 메달 지급(D-50). 같은 메달은 사용자당 한 번만 받는다(위키 §4.1 "받은 메달은 유지한다").
--- 지금까지 user_medal 행을 넣는 코드가 없어 중복 행이 없다고 보고 유니크를 바로 바꾼다.
+-- 메달 지급(D-54). 같은 메달은 사용자당 한 번만 받는다(위키 §4.1 "받은 메달은 유지한다").
+-- 구 완주 메달(D-51)은 (사용자, 메달, 챌린지) 단위로 저장해 같은 메달이 여러 행일 수 있었다. 가장 먼저 받은 행만 남기고 유니크를 바꾼다.
+
+DELETE FROM user_medal later
+USING user_medal earlier
+WHERE later.user_id = earlier.user_id
+  AND later.medal_id = earlier.medal_id
+  AND (later.earned_at, later.id) > (earlier.earned_at, earlier.id);
 
 DROP INDEX uk_user_medal;
 CREATE UNIQUE INDEX uk_user_medal ON user_medal (user_id, medal_id);

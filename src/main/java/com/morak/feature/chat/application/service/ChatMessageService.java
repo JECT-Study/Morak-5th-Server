@@ -107,22 +107,48 @@ public class ChatMessageService {
 		messageRepository.save(ChatMessage.system(challengeId, content, LocalDateTime.now(clock.withZone(ZoneOffset.UTC))));
 	}
 
-	/** 메시지 조회. 반환은 항상 id 오름차순. */
+	/**
+	 * 메시지 조회. 반환은 항상 id 오름차순.
+	 *
+	 * <p>퇴장(EXPELLED)한 참가자는 퇴장 시각까지의 메시지만 읽는다(위키 §4.7). 조기 종료(EARLY_ENDED)·정상 종료 참가자는 전체를
+	 * 읽는다. 읽기 범위는 "퇴장 시각 이전 마지막 메시지 ID"로 잘라 커서 조회와 함께 쓴다.
+	 */
 	@Transactional(readOnly = true)
 	public List<ChatMessageResult> list(Long challengeId, Long userId, Long before, Long after, Integer limit) {
 		if (before != null && after != null) {
 			throw new BusinessException(ChatErrorCode.INVALID_CURSOR);
 		}
-		requireParticipant(challengeId, userId);
+		ChatParticipant participant = participantReader.findReadableParticipant(challengeId, userId)
+				.orElseThrow(() -> new BusinessException(ChatErrorCode.NOT_PARTICIPANT));
 		int size = limit == null ? DEFAULT_LIMIT : Math.max(1, Math.min(limit, MAX_LIMIT));
+
+		// 이 id 이하만 읽을 수 있다. 제한이 없으면 Long.MAX_VALUE.
+		final long lastReadableId;
+		if (participant.isExpelled()) {
+			if (participant.endedAt() == null) {
+				return List.of();
+			}
+			Optional<Long> lastId = messageRepository.findLastIdAtOrBefore(
+					challengeId, LocalDateTime.ofInstant(participant.endedAt(), ZoneOffset.UTC));
+			if (lastId.isEmpty()) {
+				return List.of();
+			}
+			lastReadableId = lastId.get();
+		} else {
+			lastReadableId = Long.MAX_VALUE;
+		}
 
 		List<ChatMessage> messages;
 		if (after != null) {
-			messages = messageRepository.findAfter(challengeId, after, size);
+			messages = messageRepository.findAfter(challengeId, after, size).stream()
+					.filter(message -> message.getId() <= lastReadableId)
+					.toList();
 		} else {
-			messages = new ArrayList<>(before != null
-					? messageRepository.findBefore(challengeId, before, size)
-					: messageRepository.findLatest(challengeId, size));
+			long beforeLimit = lastReadableId == Long.MAX_VALUE ? Long.MAX_VALUE : lastReadableId + 1;
+			long beforeId = before == null ? beforeLimit : Math.min(before, beforeLimit);
+			messages = new ArrayList<>(beforeId == Long.MAX_VALUE
+					? messageRepository.findLatest(challengeId, size)
+					: messageRepository.findBefore(challengeId, beforeId, size));
 			Collections.reverse(messages);
 		}
 		return toResults(challengeId, messages);

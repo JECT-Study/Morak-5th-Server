@@ -161,6 +161,7 @@ public class CertificationReviewService {
 	}
 
 	private void judge(long adminUserId, long certificationId, String newStatus, String rejectReason) {
+		rejectSelfReview(adminUserId, certificationId);
 		if (store.judge(certificationId, newStatus, adminUserId, rejectReason, Instant.now(clock))) {
 			return;
 		}
@@ -170,6 +171,19 @@ public class CertificationReviewService {
 				certificationId, current.status(), newStatus, adminUserId);
 		throw new BusinessException(CertificationErrorCode.ALREADY_JUDGED,
 				"certificationId=" + certificationId + ", status=" + current.status());
+	}
+
+	// 개설·신청을 막아도 이미 참여 중인 운영진은 남아 있어 판정에서도 막는다(위키 §4.10). TODO(D-52): PM 확인 전 제안이다.
+	private void rejectSelfReview(long adminUserId, long certificationId) {
+		boolean own = judgeStore.findById(certificationId)
+				.map(row -> targets.findParticipants(List.of(row.participationId())).get(row.participationId()))
+				.filter(submitter -> submitter.userId() == adminUserId)
+				.isPresent();
+		if (own) {
+			log.warn("본인 인증 검수 시도: certificationId={}, adminUserId={}", certificationId, adminUserId);
+			throw new BusinessException(CertificationErrorCode.SELF_REVIEW_FORBIDDEN,
+					"certificationId=" + certificationId);
+		}
 	}
 
 	/** 판정이 커밋된 뒤라야 동시 검수에서 마지막 커밋이 미판정 0건을 본다. */
