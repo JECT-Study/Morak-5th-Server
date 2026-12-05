@@ -103,6 +103,11 @@ class AwardMedalsServiceTest {
 		}
 
 		@Override
+		public Map<Long, Instant> findEarnedAt(long userId) {
+			throw new UnsupportedOperationException("지급에서는 쓰지 않는다");
+		}
+
+		@Override
 		public boolean save(long userId, long medalId, long challengeId, Instant earnedAt) {
 			assertEquals(NOW, earnedAt);
 			String code = CATALOG.stream().filter(m -> m.getId() == medalId).findFirst().orElseThrow().getCode();

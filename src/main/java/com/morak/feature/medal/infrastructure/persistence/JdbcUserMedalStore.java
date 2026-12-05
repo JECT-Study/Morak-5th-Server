@@ -35,6 +35,17 @@ class JdbcUserMedalStore implements UserMedalStore {
 		return result;
 	}
 
+	@Override
+	public Map<Long, Instant> findEarnedAt(long userId) {
+		Map<Long, Instant> result = new HashMap<>();
+		jdbc.sql("SELECT medal_id, earned_at FROM morak.user_medal WHERE user_id = :userId")
+				.param("userId", userId)
+				.query((rs, rowNum) -> result.put(rs.getLong("medal_id"),
+						rs.getObject("earned_at", LocalDateTime.class).toInstant(ZoneOffset.UTC)))
+				.list();
+		return result;
+	}
+
 	/** 같은 메달을 동시에 넣으면 uk_user_medal이 하나만 남기고, 뒤에 넣는 쪽은 ON CONFLICT로 조용히 건너뛴다. */
 	@Override
 	public boolean save(long userId, long medalId, long challengeId, Instant earnedAt) {

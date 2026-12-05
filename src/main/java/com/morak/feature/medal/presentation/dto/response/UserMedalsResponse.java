@@ -5,12 +5,12 @@ import com.morak.feature.medal.domain.entity.MedalCategory;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.util.List;
 
-public record MyMedalsResponse(
+public record UserMedalsResponse(
 		@Schema(description = "받은 메달 (종류별 가장 높은 레벨 하나씩, 받은 순서). 없으면 빈 배열")
 		List<EarnedMedalResponse> medals) {
 
-	public static MyMedalsResponse from(List<MedalInfo> medals) {
-		return new MyMedalsResponse(medals.stream().map(EarnedMedalResponse::from).toList());
+	public static UserMedalsResponse from(List<MedalInfo> medals) {
+		return new UserMedalsResponse(medals.stream().map(EarnedMedalResponse::from).toList());
 	}
 
 	public record EarnedMedalResponse(
