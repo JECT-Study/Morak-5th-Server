@@ -41,11 +41,11 @@ public class PointTransaction {
 	@Column(name = "balance_after", nullable = false, updatable = false)
 	private Long balanceAfter;
 
-	/** 보증금 거래의 참가자 ID. participation 도메인이라 FK 없이 ID만 저장한다. */
+	/** 챌린지 거래(DEPOSIT·REFUND·SETTLE)의 참가자 ID. participation 도메인이라 FK 없이 ID만 저장한다. */
 	@Column(name = "participation_id", updatable = false)
 	private Long participationId;
 
-	/** 내역 표시용 거래 당시 챌린지 이름. 보증금 거래에만 있고, 이후 이름이 바뀌어도 갱신하지 않는다. */
+	/** 내역 표시용 거래 당시 챌린지 이름. 챌린지 거래(DEPOSIT·REFUND·SETTLE)에만 있고, 이후 이름이 바뀌어도 갱신하지 않는다. */
 	@Column(name = "challenge_title", length = MAX_CHALLENGE_TITLE_LENGTH, updatable = false)
 	private String challengeTitle;
 
@@ -137,6 +137,26 @@ public class PointTransaction {
 				participationId,
 				challengeTitle,
 				"REFUND:" + participationId,
+				createdAtUtc);
+	}
+
+	/** 챌린지 정산 반환. 반환량 중 포인트 몫이고 amount는 양수로 받는다. 참가자당 한 건이다. */
+	public static PointTransaction settle(
+			Long accountId,
+			Long participationId,
+			String challengeTitle,
+			long amount,
+			long balanceAfter,
+			LocalDateTime createdAtUtc) {
+		return new PointTransaction(
+				accountId,
+				PointTransactionType.SETTLE,
+				null,
+				amount,
+				balanceAfter,
+				participationId,
+				challengeTitle,
+				"SETTLE:" + participationId,
 				createdAtUtc);
 	}
 
