@@ -105,6 +105,16 @@ class ParticipationRepositoryAdapter implements ParticipationRepository {
 		return refreshed(repository.findActiveByChallengeForUpdate(challengeId));
 	}
 
+	@Override
+	public List<Participation> findPointHeldByChallenge(long challengeId) {
+		return repository.findPointHeldByChallenge(challengeId);
+	}
+
+	@Override
+	public List<Participation> findPointHeldByChallengeForUpdate(long challengeId) {
+		return refreshed(repository.findPointHeldByChallengeForUpdate(challengeId));
+	}
+
 	/**
 	 * 잠근 행의 최신 값으로 다시 읽는다. 잠그기 전에 읽어 둔 신청이 그 사이 다른 트랜잭션에서 처리됐어도 오래된 상태로
 	 * 다시 처리하지 않게 한다. 호출 시점에는 이 목록의 엔티티에 아직 저장하지 않은 변경이 없다.
