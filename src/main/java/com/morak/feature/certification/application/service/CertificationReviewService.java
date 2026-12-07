@@ -46,6 +46,8 @@ import org.springframework.transaction.support.TransactionTemplate;
  * <p>승인·거절이 커밋된 직후 퇴장 판정(⑦)을 부른다. 그 날짜의 미판정이 0건일 때만 판정한다(D-4, D-48). 이어서 결과 확정·정산(⑧)을
  * 부른다. 종료일이 지났거나 조기 종료된 포인트 챌린지에서 의무 기간 안의 미판정이 0건이면 바로 정산한다(§4.5 정산 실행 규칙). 퇴장 판정
  * 뒤에 불러 그 퇴장으로 생긴 조기 종료도 같은 요청에서 정산한다.
+ *
+ * <p>운영진도 챌린지에 참여할 수 있고 본인 인증도 검수할 수 있다(위키 §4.10). TODO(D-52): PM 확인 전 제안이다.
  */
 @Service
 public class CertificationReviewService {
@@ -164,7 +166,6 @@ public class CertificationReviewService {
 	}
 
 	private void judge(long adminUserId, long certificationId, String newStatus, String rejectReason) {
-		rejectSelfReview(adminUserId, certificationId);
 		if (store.judge(certificationId, newStatus, adminUserId, rejectReason, Instant.now(clock))) {
 			return;
 		}
@@ -174,19 +175,6 @@ public class CertificationReviewService {
 				certificationId, current.status(), newStatus, adminUserId);
 		throw new BusinessException(CertificationErrorCode.ALREADY_JUDGED,
 				"certificationId=" + certificationId + ", status=" + current.status());
-	}
-
-	// 개설·신청을 막아도 이미 참여 중인 운영진은 남아 있어 판정에서도 막는다(위키 §4.10). TODO(D-52): PM 확인 전 제안이다.
-	private void rejectSelfReview(long adminUserId, long certificationId) {
-		boolean own = judgeStore.findById(certificationId)
-				.map(row -> targets.findParticipants(List.of(row.participationId())).get(row.participationId()))
-				.filter(submitter -> submitter.userId() == adminUserId)
-				.isPresent();
-		if (own) {
-			log.warn("본인 인증 검수 시도: certificationId={}, adminUserId={}", certificationId, adminUserId);
-			throw new BusinessException(CertificationErrorCode.SELF_REVIEW_FORBIDDEN,
-					"certificationId=" + certificationId);
-		}
 	}
 
 	/** 판정이 커밋된 뒤라야 동시 검수에서 마지막 커밋이 미판정 0건을 본다. 둘 다 실패해도 로그만 남기고 검수 결과를 돌려준다. */

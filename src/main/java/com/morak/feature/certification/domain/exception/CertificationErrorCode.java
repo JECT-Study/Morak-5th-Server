@@ -5,7 +5,6 @@ import org.springframework.http.HttpStatus;
 
 public enum CertificationErrorCode implements ErrorCode {
 	REVIEW_NOT_FOUND(HttpStatus.NOT_FOUND, "검수할 인증을 찾을 수 없습니다."),
-	SELF_REVIEW_FORBIDDEN(HttpStatus.FORBIDDEN, "본인 인증은 검수할 수 없습니다. 다른 운영진이 처리해야 합니다."),
 	ALREADY_JUDGED(HttpStatus.CONFLICT, "이미 처리된 인증입니다. 최신 결과를 확인해 주세요."),
 	REJECT_REASON_REQUIRED(HttpStatus.BAD_REQUEST, "거절 사유를 입력해 주세요."),
 	REJECT_REASON_TOO_LONG(HttpStatus.BAD_REQUEST, "거절 사유는 200자 이하로 입력해 주세요."),

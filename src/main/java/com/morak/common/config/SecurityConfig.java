@@ -67,12 +67,6 @@ public class SecurityConfig {
 						.requestMatchers("/admin/**").access((authentication, context) -> new AuthorizationDecision(
 								authentication.get().getPrincipal() instanceof LoginUser user && user.onboarded()
 										&& user.admin()))
-						// 운영진은 챌린지를 개설하거나 참가 신청하지 않는다. 자기 인증을 직접 검수하게 되기 때문이다(위키 §4.10).
-						// TODO(D-52): PM 확인 전 제안이다.
-						.requestMatchers(HttpMethod.POST, "/challenges", "/challenges/*/applications")
-								.access((authentication, context) -> new AuthorizationDecision(
-										authentication.get().getPrincipal() instanceof LoginUser user && user.onboarded()
-												&& !user.admin()))
 						// 나머지 API는 온보딩 완료가 필요하다. LoginUser에는 요청 시 DB에서 조회한 상태가 들어 있다.
 						// 미완료 회원은 위의 deniedHandler에서 403을 받고, 미인증 요청은 entryPoint에서 401을 받는다.
 						.anyRequest().access((authentication, context) -> new AuthorizationDecision(

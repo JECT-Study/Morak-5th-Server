@@ -221,22 +221,18 @@ class ReviewExpelIntegrationTest {
 	}
 
 	@Test
-	void adminCannotReviewOwnCertificationButAnotherAdminCan() {
+	void adminCanReviewOwnCertification() {
 		long challenge = challenge();
 		participant(challenge, 1, "HOST");
-		long own = cert(challenge, participant(challenge, ADMIN, "MEMBER"), "2026-11-24", "PENDING");
+		long self = participant(challenge, ADMIN, "MEMBER");
+		long approved = cert(challenge, self, "2026-11-23", "PENDING");
+		long rejected = cert(challenge, self, "2026-11-24", "PENDING");
 
-		assertSelfReviewForbidden(() -> review.approve(ADMIN, own));
-		assertSelfReviewForbidden(() -> review.reject(ADMIN, own, "사진이 흐려요"));
-		assertEquals("PENDING", certificationStatus(own));
+		review.approve(ADMIN, approved);
+		review.reject(ADMIN, rejected, "사진이 흐려요");
 
-		review.approve(ADMIN + 1, own);
-		assertEquals("APPROVED", certificationStatus(own));
-	}
-
-	private static void assertSelfReviewForbidden(Runnable action) {
-		BusinessException error = assertThrows(BusinessException.class, action::run);
-		assertEquals(CertificationErrorCode.SELF_REVIEW_FORBIDDEN, error.getErrorCode());
+		assertEquals("APPROVED", certificationStatus(approved));
+		assertEquals("REJECTED", certificationStatus(rejected));
 	}
 
 	private String certificationStatus(long certificationId) {

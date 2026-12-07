@@ -1,6 +1,7 @@
 package com.morak.feature.challenge.presentation.controller;
 
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
@@ -14,11 +15,15 @@ import com.morak.feature.auth.application.dto.result.LoginUser;
 import com.morak.feature.auth.application.service.AuthenticateUserService;
 import com.morak.feature.auth.domain.vo.AuthUserId;
 import com.morak.feature.auth.infrastructure.security.LoginUserJwtConverter;
+import com.morak.feature.challenge.application.dto.result.ChallengeView;
+import com.morak.feature.challenge.application.port.out.ChallengeMemberReader.ChallengeMember;
 import com.morak.feature.challenge.application.service.ChallengeCoverImages;
 import com.morak.feature.challenge.application.service.CreateChallengeService;
 import com.morak.feature.challenge.application.service.DiscardChallengeService;
 import com.morak.feature.challenge.application.service.ReadChallengeService;
 import com.morak.feature.challenge.application.service.RescheduleChallengeService;
+import com.morak.feature.challenge.domain.enums.ChallengeCategory;
+import java.time.LocalDate;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -90,16 +95,13 @@ class ChallengeControllerTest {
 	}
 
 	@Test
-	void adminCannotCreateOrApplyButCanUseOtherApis() throws Exception {
+	void adminIsNotBlockedFromCreating() throws Exception {
 		var admin = authentication(new UsernamePasswordAuthenticationToken(
 				new LoginUser(new AuthUserId(1L), true, true), null, List.of()));
 
+		// 403이 아니라 입력 검증(400)까지 도달해야 한다.
 		mvc.perform(post("/challenges").contentType(MediaType.APPLICATION_JSON).content("{}").with(admin))
-				.andExpect(status().isForbidden());
-		mvc.perform(post("/challenges/10/applications").with(admin))
-				.andExpect(status().isForbidden());
-		mvc.perform(get("/challenges/categories").with(admin))
-				.andExpect(status().isOk());
+				.andExpect(status().isBadRequest());
 
 		verifyNoInteractions(createService);
 	}
@@ -130,6 +132,24 @@ class ChallengeControllerTest {
 				.andExpect(jsonPath("$.error.code").value("CHALLENGE_COVER_IMAGE_TOO_LARGE"));
 
 		verifyNoInteractions(coverImages);
+	}
+
+	@Test
+	void detailSerializesParticipants() throws Exception {
+		when(readService.get(10L, 1L)).thenReturn(new ChallengeView(10L, "독서", "함께 읽어요", "PUBLIC",
+				ChallengeCategory.READING, null, "매일 독서", "사진", null, "RECRUITING", LocalDate.of(2027, 1, 4),
+				LocalDate.of(2027, 1, 10), 3, 2, 0, null, false, null, List.of(
+						new ChallengeMember(20L, "방장", "https://img.test/20", "HOST"),
+						new ChallengeMember(31L, "부방장", null, "DEPUTY"))));
+
+		mvc.perform(get("/challenges/10").with(loggedIn(true)))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.data.participants.length()").value(2))
+				.andExpect(jsonPath("$.data.participants[0].userId").value(20))
+				.andExpect(jsonPath("$.data.participants[0].nickname").value("방장"))
+				.andExpect(jsonPath("$.data.participants[0].profileImageUrl").value("https://img.test/20"))
+				.andExpect(jsonPath("$.data.participants[0].role").value("HOST"))
+				.andExpect(jsonPath("$.data.participants[1].role").value("DEPUTY"));
 	}
 
 	@Test
