@@ -14,6 +14,15 @@ import org.springframework.stereotype.Component;
 @Component
 class JdbcCertificationFinalizeStore implements CertificationFinalizeStore {
 
+	/**
+	 * 포인트 챌린지 정산 대상 조건. 포인트 없는 챌린지와 같이 종료일이 지난 IN_PROGRESS와 FINALIZING(정상 종료·조기 종료)이다. 조기
+	 * 종료는 종료일이 조기 종료일(오늘)인 FINALIZING이라 그날 바로 대상이 된다.
+	 */
+	private static final String POINT_CANDIDATE = """
+			ch.deleted_at IS NULL AND ch.point_amount > 0
+				AND ((ch.status = 'IN_PROGRESS' AND ch.end_date < :today) OR ch.status = 'FINALIZING')
+			""";
+
 	private final JdbcClient jdbc;
 
 	JdbcCertificationFinalizeStore(JdbcClient jdbc) {
@@ -22,7 +31,7 @@ class JdbcCertificationFinalizeStore implements CertificationFinalizeStore {
 
 	@Override
 	public List<Long> findCandidates(LocalDate today) {
-		// 포인트 챌린지는 정산(§4.5)과 같은 트랜잭션에서 확정해야 해서 포인트 담당 작업에서 다룬다(point_amount = 0만).
+		// 포인트 챌린지는 정산(§4.5)과 같은 트랜잭션에서 확정해야 해서 따로 고른다(findPointCandidates).
 		return jdbc.sql("""
 				SELECT id FROM morak.challenge
 				WHERE deleted_at IS NULL AND point_amount = 0
@@ -32,6 +41,24 @@ class JdbcCertificationFinalizeStore implements CertificationFinalizeStore {
 				.param("today", today)
 				.query(Long.class)
 				.list();
+	}
+
+	@Override
+	public List<Long> findPointCandidates(LocalDate today) {
+		return jdbc.sql("SELECT ch.id FROM morak.challenge ch WHERE " + POINT_CANDIDATE + " ORDER BY ch.id")
+				.param("today", today)
+				.query(Long.class)
+				.list();
+	}
+
+	@Override
+	public boolean isPointCandidate(long challengeId, LocalDate today) {
+		return jdbc.sql("SELECT EXISTS (SELECT 1 FROM morak.challenge ch WHERE ch.id = :challengeId AND "
+				+ POINT_CANDIDATE + ")")
+				.param("challengeId", challengeId)
+				.param("today", today)
+				.query(Boolean.class)
+				.single();
 	}
 
 	@Override

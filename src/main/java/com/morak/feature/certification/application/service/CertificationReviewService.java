@@ -43,8 +43,9 @@ import org.springframework.transaction.support.TransactionTemplate;
  * <p>거절하면 방장·부방장 판정과 같이 제출자에게 알림 #12를 보낸다(위키 §4.8). 판정과 알림은 한 트랜잭션이다. 제출자가 이미 퇴장했으면
  * 집계에서 빠지는 인증이라 알림을 보내지 않는다(D-42 ③과 같은 이유, D-45).
  *
- * <p>승인·거절이 커밋된 직후 퇴장 판정(⑦)을 부른다. 그 날짜의 미판정이 0건일 때만 판정한다(D-4, D-48).
- * TODO(D-31): 마지막 날 검수 완료 후 결과 확정·정산(⑧)은 해당 기능이 생기면 연결한다.
+ * <p>승인·거절이 커밋된 직후 퇴장 판정(⑦)을 부른다. 그 날짜의 미판정이 0건일 때만 판정한다(D-4, D-48). 이어서 결과 확정·정산(⑧)을
+ * 부른다. 종료일이 지났거나 조기 종료된 포인트 챌린지에서 의무 기간 안의 미판정이 0건이면 바로 정산한다(§4.5 정산 실행 규칙). 퇴장 판정
+ * 뒤에 불러 그 퇴장으로 생긴 조기 종료도 같은 요청에서 정산한다.
  */
 @Service
 public class CertificationReviewService {
@@ -62,13 +63,14 @@ public class CertificationReviewService {
 	private final ApplicationEventPublisher events;
 	private final CertificationImageUrls imageUrls;
 	private final ExpelFailedParticipantsService expel;
+	private final FinalizeChallengesService finalizeChallenges;
 	private final TransactionTemplate transaction;
 	private final Clock clock;
 
 	public CertificationReviewService(CertificationReviewStore store, CertificationJudgeStore judgeStore,
 			CertificationJudgeTargets targets, CertificationJudgeNotices notices, ApplicationEventPublisher events,
-			CertificationImageUrls imageUrls, ExpelFailedParticipantsService expel, TransactionTemplate transaction,
-			Clock clock) {
+			CertificationImageUrls imageUrls, ExpelFailedParticipantsService expel,
+			FinalizeChallengesService finalizeChallenges, TransactionTemplate transaction, Clock clock) {
 		this.store = store;
 		this.judgeStore = judgeStore;
 		this.targets = targets;
@@ -76,6 +78,7 @@ public class CertificationReviewService {
 		this.events = events;
 		this.imageUrls = imageUrls;
 		this.expel = expel;
+		this.finalizeChallenges = finalizeChallenges;
 		this.transaction = transaction;
 		this.clock = clock;
 	}
@@ -186,9 +189,10 @@ public class CertificationReviewService {
 		}
 	}
 
-	/** 판정이 커밋된 뒤라야 동시 검수에서 마지막 커밋이 미판정 0건을 본다. */
+	/** 판정이 커밋된 뒤라야 동시 검수에서 마지막 커밋이 미판정 0건을 본다. 둘 다 실패해도 로그만 남기고 검수 결과를 돌려준다. */
 	private Detail afterJudged(Row row) {
 		expel.runAfterReview(row.challengeId(), row.certDate());
+		finalizeChallenges.runAfterReview(row.challengeId());
 		return toDetail(row);
 	}
 

@@ -26,13 +26,22 @@ public interface ChallengeCommand {
 	void endEarly(long challengeId, LocalDate today);
 
 	/**
-	 * 결과 확정을 위해 챌린지를 잠근다(위키 §4.5 정산 실행 규칙). 진행 중이면 종료일이 지났을 때 FINALIZING으로 바꾸고, 이미
-	 * FINALIZING이면 그대로 둔다. 그 밖의 상태면 예외. 호출한 쪽의 트랜잭션에 참여한다.
+	 * 결과 확정을 위해 챌린지를 잠그고 정산에 쓰는 값을 돌려준다(위키 §4.5 정산 실행 규칙). 진행 중이면 종료일이 지났을 때
+	 * FINALIZING으로 바꾸고, 이미 FINALIZING이면 그대로 둔다. 이미 ENDED면(동시에 돈 다른 확정이 먼저 끝냄) 아무것도 바꾸지 않고
+	 * empty. 그 밖의 상태면 예외. 호출한 쪽의 트랜잭션에 참여한다.
 	 */
-	void lockForFinalizing(long challengeId, LocalDate today);
+	Optional<FinalizingChallenge> lockForFinalizing(long challengeId, LocalDate today);
 
 	/** 결과 확정으로 FINALIZING → ENDED. FINALIZING이 아니면 예외. 호출한 쪽의 트랜잭션에 참여한다. */
 	void end(long challengeId);
+
+	/**
+	 * 결과 확정 중인 챌린지. 정산(위키 §4.5)의 반환 내역 표시·기간별 반환율에 쓴다.
+	 *
+	 * @param pointAmount 참여 포인트. 0이면 포인트 없는 챌린지다
+	 */
+	record FinalizingChallenge(long challengeId, String title, int pointAmount, LocalDate startDate,
+			LocalDate endDate) {}
 
 	/**
 	 * 지원·승인 판단에 필요한 챌린지 정보. visibility, status는 위키 §5 enum 문자열 그대로다.
