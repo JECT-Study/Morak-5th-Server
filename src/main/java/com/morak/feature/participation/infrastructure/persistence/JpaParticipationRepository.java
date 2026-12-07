@@ -76,4 +76,21 @@ interface JpaParticipationRepository extends JpaRepository<Participation, Long> 
 			order by p.joinedAt, p.id
 			""")
 	List<Participation> findActiveByChallengeForUpdate(long challengeId);
+
+	@Query("""
+			select p from Participation p
+			where p.challengeId = :challengeId
+			and p.pointStatus = com.morak.feature.participation.domain.enums.ParticipationPointStatus.HELD
+			order by p.id
+			""")
+	List<Participation> findPointHeldByChallenge(long challengeId);
+
+	@Lock(LockModeType.PESSIMISTIC_WRITE)
+	@Query("""
+			select p from Participation p
+			where p.challengeId = :challengeId
+			and p.pointStatus = com.morak.feature.participation.domain.enums.ParticipationPointStatus.HELD
+			order by p.id
+			""")
+	List<Participation> findPointHeldByChallengeForUpdate(long challengeId);
 }

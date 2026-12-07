@@ -199,6 +199,22 @@ public class Participation {
 		endReason = reason;
 	}
 
+	/**
+	 * 포인트 챌린지의 정산으로 걸린 포인트가 정산 완료(SETTLED)된다(위키 §4.5). 포인트가 걸려 있고(HELD) 참여가 끝난 참가자(완주
+	 * COMPLETED, 조기 종료 EARLY_ENDED, 퇴장 EXPELLED)만 가능하다. 반환(원장)은 호출한 쪽이 한다. 이미 정산한 참가자는 HELD가 아니라
+	 * 거절해 두 번 정산하지 않는다.
+	 */
+	public void settle() {
+		boolean ended = status == ParticipationStatus.COMPLETED || status == ParticipationStatus.EARLY_ENDED
+				|| status == ParticipationStatus.EXPELLED;
+		if (pointStatus != ParticipationPointStatus.HELD || !ended) {
+			log.warn("포인트 상태 전이 거절: participationId={}, status={}, from={}, to={}", id, status, pointStatus,
+					ParticipationPointStatus.SETTLED);
+			throw new BusinessException(ParticipationErrorCode.INVALID_STATUS_TRANSITION);
+		}
+		pointStatus = ParticipationPointStatus.SETTLED;
+	}
+
 	/** 동시 참여 한도에 걸려 대기 신청이 무효가 된다. 승인 대기 상태에서만 가능하다. */
 	public void invalidate() {
 		requirePending(ParticipationStatus.INVALIDATED);
@@ -274,6 +290,10 @@ public class Participation {
 
 	public ParticipationStatus getStatus() {
 		return status;
+	}
+
+	public ParticipationPointStatus getPointStatus() {
+		return pointStatus;
 	}
 
 	public LocalDateTime getEndedAt() {

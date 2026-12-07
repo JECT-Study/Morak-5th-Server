@@ -118,10 +118,31 @@ public class PointService {
 		return change(
 				command,
 				(accountId, now) -> {
-					requireRefundableDeposit(command, accountId, participationId);
+					requireHeldPoints(command, accountId, participationId, PointErrorCode.REFUND_EXCEEDS_DEPOSIT);
 					return accountRepository.increase(accountId, amount, now);
 				},
 				(accountId, balanceAfter, now) -> PointTransaction.refund(
+						accountId, participationId, challengeTitle, amount, balanceAfter, now));
+	}
+
+	/**
+	 * 챌린지 정산으로 반환량 중 포인트 몫을 돌려준다(위키 §4.5, §4.6). 참가자당 한 번만 반영된다 (키: SETTLE:{participationId}).
+	 * 같은 계정에 그 참가자가 포인트를 건 내역(DEPOSIT:{participationId})이 있어야 하고, 금액은 걸어 둔 포인트 이하여야 한다.
+	 * 반환이 0이면(퇴장 등) 원장 거래를 만들지 않으므로 호출하지 않는다. challengeTitle은 내역 표시용으로 거래 당시 이름을 그대로 남긴다.
+	 */
+	@Transactional
+	public PointChangeResult settle(Long userId, Long participationId, String challengeTitle, long amount) {
+		Command command = new Command(PointTransactionType.SETTLE, userId, amount, "SETTLE:" + participationId);
+		require(command, "userId", userId);
+		require(command, "participationId", participationId);
+		validateChallengeTitle(command, challengeTitle);
+		return change(
+				command,
+				(accountId, now) -> {
+					requireHeldPoints(command, accountId, participationId, PointErrorCode.SETTLE_EXCEEDS_HOLD);
+					return accountRepository.increase(accountId, amount, now);
+				},
+				(accountId, balanceAfter, now) -> PointTransaction.settle(
 						accountId, participationId, challengeTitle, amount, balanceAfter, now));
 	}
 
@@ -244,7 +265,8 @@ public class PointService {
 		return transactionRepository.countGrants(accountId, reason, from, to);
 	}
 
-	private void requireRefundableDeposit(Command command, Long accountId, Long participationId) {
+	/** 그 참가자가 같은 계정에서 건 포인트(DEPOSIT:{participationId})가 있고, 돌려줄 금액이 건 포인트 이하인지 확인한다. */
+	private void requireHeldPoints(Command command, Long accountId, Long participationId, PointErrorCode exceeds) {
 		PointTransaction deposit = transactionRepository.findByIdempotencyKey("DEPOSIT:" + participationId)
 				.orElseThrow(() -> rejected(PointErrorCode.DEPOSIT_NOT_FOUND,
 						command.describe() + " accountId=" + accountId + " participationId=" + participationId));
@@ -255,7 +277,7 @@ public class PointService {
 		}
 		long depositAmount = -deposit.getAmount();
 		if (command.amount() > depositAmount) {
-			throw rejected(PointErrorCode.REFUND_EXCEEDS_DEPOSIT, command.describe()
+			throw rejected(exceeds, command.describe()
 					+ " accountId=" + accountId + " depositTransactionId=" + deposit.getId()
 					+ " depositAmount=" + depositAmount);
 		}

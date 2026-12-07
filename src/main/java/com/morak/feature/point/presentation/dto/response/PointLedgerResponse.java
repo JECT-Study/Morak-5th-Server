@@ -25,11 +25,13 @@ public record PointLedgerResponse(
 	public record TransactionResponse(
 			@Schema(description = "거래 ID", example = "42")
 			Long id,
-			@Schema(description = "GRANT: 포인트 지급, DEPOSIT: 챌린지 보증금으로 포인트 차감, REFUND: 챌린지 보증금 포인트 반환")
+			@Schema(description = "GRANT: 포인트 지급, DEPOSIT: 챌린지 참여 포인트 걸기로 차감, REFUND: 챌린지 참여 포인트 전액 반환, "
+					+ "SETTLE: 챌린지 결과 정산으로 포인트 반환")
 			PointTransactionType type,
 			@Schema(description = "지급 사유. GRANT일 때만 있다", nullable = true)
 			PointGrantReason reason,
-			@Schema(description = "거래 당시 챌린지 이름. 보증금 거래일 때만 있다", nullable = true, example = "매일 아침 러닝")
+			@Schema(description = "거래 당시 챌린지 이름. 챌린지 거래(DEPOSIT·REFUND·SETTLE)일 때만 있다", nullable = true,
+					example = "매일 아침 러닝")
 			String challengeTitle,
 			@Schema(description = "변동 포인트 (P). 지급·반환은 +, 차감은 -", example = "-3000")
 			long amount,

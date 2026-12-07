@@ -23,7 +23,7 @@ public record PointLedgerResult(long balance, List<Entry> transactions, Long nex
 
 	/**
 	 * @param reason GRANT일 때만 있다
-	 * @param challengeTitle 보증금 거래일 때만 있다
+	 * @param challengeTitle 챌린지 거래(DEPOSIT·REFUND·SETTLE)일 때만 있다
 	 * @param amount 입금은 +, 출금은 -
 	 */
 	public record Entry(

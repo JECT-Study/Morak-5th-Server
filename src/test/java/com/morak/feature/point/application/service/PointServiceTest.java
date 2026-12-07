@@ -146,6 +146,58 @@ class PointServiceTest {
 	}
 
 	@Test
+	void settleReturnsThePointShareWithSettleKey() {
+		service.grant(USER, PointGrantReason.SIGNUP_GIFT, 10_000, "SIGNUP_GIFT:10");
+		service.deposit(USER, 7L, TITLE, 5_000);
+
+		PointChangeResult result = service.settle(USER, 7L, TITLE, 4_250);
+
+		assertEquals(4_250, result.amount());
+		assertEquals(9_250, result.balanceAfter());
+		PointTransaction saved = transactions.saved.get(2);
+		assertEquals(PointTransactionType.SETTLE, saved.getType());
+		assertEquals(7L, saved.getParticipationId());
+		assertEquals("SETTLE:7", saved.getIdempotencyKey());
+		assertEquals(TITLE, saved.getChallengeTitle());
+		assertNull(saved.getReason());
+	}
+
+	@Test
+	void settleIsAppliedOnlyOnceAndADifferentAmountIsConflict() {
+		service.grant(USER, PointGrantReason.SIGNUP_GIFT, 10_000, "SIGNUP_GIFT:10");
+		service.deposit(USER, 7L, TITLE, 5_000);
+
+		PointChangeResult first = service.settle(USER, 7L, TITLE, 4_250);
+		PointChangeResult second = service.settle(USER, 7L, TITLE, 4_250);
+
+		assertEquals(first, second);
+		assertEquals(9_250, accounts.balanceOf(USER));
+		assertEquals(3, transactions.saved.size());
+		assertRejected(PointErrorCode.IDEMPOTENCY_KEY_CONFLICT, () -> service.settle(USER, 7L, TITLE, 3_000));
+	}
+
+	@Test
+	void settleNeedsTheSameUsersHoldAndCannotExceedIt() {
+		service.grant(USER, PointGrantReason.SIGNUP_GIFT, 10_000, "SIGNUP_GIFT:10");
+		service.grant(OTHER_USER, PointGrantReason.SIGNUP_GIFT, 10_000, "SIGNUP_GIFT:20");
+		service.deposit(OTHER_USER, 8L, TITLE, 5_000);
+
+		assertRejected(PointErrorCode.DEPOSIT_NOT_FOUND, () -> service.settle(USER, 7L, TITLE, 1_000));
+		assertRejected(PointErrorCode.DEPOSIT_NOT_FOUND, () -> service.settle(USER, 8L, TITLE, 1_000));
+		assertRejected(PointErrorCode.SETTLE_EXCEEDS_HOLD, () -> service.settle(OTHER_USER, 8L, TITLE, 5_001));
+		assertEquals(10_000, service.settle(OTHER_USER, 8L, TITLE, 5_000).balanceAfter());
+		assertEquals(10_000, accounts.balanceOf(USER));
+	}
+
+	@Test
+	void settleRejectsInvalidInput() {
+		assertRejected(PointErrorCode.INVALID_AMOUNT, () -> service.settle(USER, 7L, TITLE, 0));
+		assertRejected(PointErrorCode.MISSING_REQUIRED_VALUE, () -> service.settle(USER, null, TITLE, 1_000));
+		assertRejected(PointErrorCode.INVALID_CHALLENGE_TITLE, () -> service.settle(USER, 7L, " ", 1_000));
+		assertEquals(0, transactions.saved.size());
+	}
+
+	@Test
 	void depositDecreasesBalanceAndRecordsNegativeAmount() {
 		service.grant(USER, PointGrantReason.SIGNUP_GIFT, 10_000, "SIGNUP_GIFT:10");
 

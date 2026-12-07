@@ -14,6 +14,15 @@ public interface CertificationFinalizeStore {
 	List<Long> findCandidates(LocalDate today);
 
 	/**
+	 * 포인트 챌린지 중 결과 확정·정산 대상: 종료일이 {@code today}보다 앞인 IN_PROGRESS와 FINALIZING(정상 종료·조기 종료). 챌린지 ID
+	 * 오름차순.
+	 */
+	List<Long> findPointCandidates(LocalDate today);
+
+	/** {@link #findPointCandidates}의 대상인지 챌린지 하나만 본다. 운영진 검수 직후 확정에 쓴다. */
+	boolean isPointCandidate(long challengeId, LocalDate today);
+
+	/**
 	 * 결과를 남길 참가자(ACTIVE·COMPLETED·EXPELLED·EARLY_ENDED)마다 의무 기간과 그 안의 인증을 읽는다. 마지막 의무일 =
 	 * min(종료일, 끝난 날(KST) − 1)이라 퇴장일·조기 종료일부터는 빠진다(위키 §4.5 팀 달성률, D-44).
 	 */

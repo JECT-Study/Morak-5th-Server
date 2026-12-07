@@ -8,6 +8,8 @@ import com.morak.common.exception.BusinessException;
 import com.morak.feature.certification.application.port.out.CertificationExpelNotices;
 import com.morak.feature.certification.application.port.out.CertificationExpelStore;
 import com.morak.feature.certification.application.port.out.CertificationExpelTargets;
+import com.morak.feature.certification.application.port.out.CertificationFinalizeStore;
+import com.morak.feature.certification.application.port.out.CertificationFinalizeTargets;
 import com.morak.feature.certification.application.port.out.CertificationImageUrls;
 import com.morak.feature.certification.application.port.out.CertificationJudgeNotices;
 import com.morak.feature.certification.application.port.out.CertificationJudgeStore;
@@ -15,6 +17,8 @@ import com.morak.feature.certification.application.port.out.CertificationJudgeTa
 import org.springframework.context.ApplicationEventPublisher;
 import com.morak.feature.certification.application.port.out.CertificationReviewStore;
 import com.morak.feature.certification.domain.exception.CertificationErrorCode;
+import com.morak.feature.point.application.service.PointService;
+import com.morak.feature.point.domain.entity.PointGrantReason;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDateTime;
@@ -40,7 +44,8 @@ import org.testcontainers.utility.DockerImageName;
 
 /**
  * 운영진 검수 완료 시 퇴장 판정(위키 §4.9 ⑦, D-4, D-48)을 실제 PostgreSQL과 참가 도메인 트랜잭션으로 검증한다. Docker가 실행 중이어야
- * 한다. 7일 포인트 공개 챌린지(11/20~11/26, 1,000P)라 퇴장 기준은 2회이고, 검수 시각은 11/24 10:00 KST다.
+ * 한다. 7일 포인트 공개 챌린지(11/20~11/26, 1,000P)라 퇴장 기준은 2회이고, 검수 시각은 11/24 10:00 KST다. 참가자는 모두 1,000P를
+ * 걸어 두고, 조기 종료되면 같은 검수 요청에서 정산까지 한다(§4.5).
  */
 @SpringBootTest(properties = "morak.auth.jwt.secret=integration-test-secret-integration-test-secret")
 class ReviewExpelIntegrationTest {
@@ -69,6 +74,9 @@ class ReviewExpelIntegrationTest {
 	@Autowired private CertificationJudgeNotices judgeNotices;
 	@Autowired private ApplicationEventPublisher events;
 	@Autowired private CertificationImageUrls imageUrls;
+	@Autowired private CertificationFinalizeStore finalizeStore;
+	@Autowired private CertificationFinalizeTargets finalizeTargets;
+	@Autowired private PointService points;
 	@Autowired private PlatformTransactionManager transactionManager;
 
 	private CertificationReviewService review;
@@ -77,6 +85,11 @@ class ReviewExpelIntegrationTest {
 	void setUp() {
 		jdbc.sql("DELETE FROM morak.user_medal").update();
 		jdbc.sql("DELETE FROM morak.notification").update();
+		jdbc.sql("DELETE FROM morak.participation_result").update();
+		jdbc.sql("DELETE FROM morak.point_transaction").update();
+		jdbc.sql("DELETE FROM morak.point_account").update();
+		jdbc.sql("DELETE FROM morak.wood_transaction").update();
+		jdbc.sql("DELETE FROM morak.wood_account").update();
 		jdbc.sql("DELETE FROM morak.certification_image").update();
 		jdbc.sql("DELETE FROM morak.certification").update();
 		jdbc.sql("DELETE FROM morak.participation").update();
@@ -84,8 +97,10 @@ class ReviewExpelIntegrationTest {
 		Clock clock = Clock.fixed(NOW, ZoneOffset.UTC);
 		ExpelFailedParticipantsService expel = new ExpelFailedParticipantsService(expelStore, expelTargets,
 				expelNotices, transactionManager, clock);
+		FinalizeChallengesService finalize = new FinalizeChallengesService(finalizeStore, finalizeTargets, events,
+				transactionManager, clock);
 		review = new CertificationReviewService(reviewStore, judgeStore, judgeTargets, judgeNotices, events, imageUrls,
-				expel, new TransactionTemplate(transactionManager), clock);
+				expel, finalize, new TransactionTemplate(transactionManager), clock);
 	}
 
 	@Test
@@ -163,6 +178,10 @@ class ReviewExpelIntegrationTest {
 		assertEquals("ACTIVE", statusOf(member)); // 오늘 인증은 세지 않는다(D-12)
 	}
 
+	/**
+	 * 두 검수가 동시에 끝나도 퇴장·조기 종료·정산은 한 번이다. 조기 종료일(11/24) 전날까지가 의무라 방장·부방장은 4일 중 1일 성공(25%)으로
+	 * 1,000P × 1/4 = 250 = 213P + 37장작을 받고, 퇴장자는 0이다(개인 성공률, §4.5 조기 종료 정산).
+	 */
 	@Test
 	void concurrentLastTwoReviewsJudgeOnceAndEndThePublicChallengeEarly() throws Exception {
 		long challenge = challenge();
@@ -193,7 +212,9 @@ class ReviewExpelIntegrationTest {
 		}
 
 		assertEquals("EXPELLED", statusOf(member));
-		assertEquals("FINALIZING", challengeStatus(challenge));
+		assertEquals("ENDED", challengeStatus(challenge));
+		assertEquals(List.of("1:SETTLE:213", "2:SETTLE:213"), ledger("point_transaction"));
+		assertEquals(List.of("1:SETTLE:37", "2:SETTLE:37"), ledger("wood_transaction"));
 		assertEquals(List.of("1:EARLY_ENDED:EARLY_ENDED:" + challenge + ":1",
 				"2:EARLY_ENDED:EARLY_ENDED:" + challenge + ":2", "3:EXPELLED:EXPELLED:" + member),
 				expelNotifications());
@@ -232,12 +253,13 @@ class ReviewExpelIntegrationTest {
 				.single();
 	}
 
-	/** 사용자 번호 순서로 합류한다. */
+	/** 사용자 번호 순서로 합류한다. 1,000P를 걸어 둔다(원장에 걸기 기록). */
 	private long participant(long challengeId, long userId, String role) {
 		LocalDateTime joined = LocalDateTime.of(2026, 11, 19, 0, 0).plusMinutes(userId);
-		return jdbc.sql("""
-				INSERT INTO morak.participation (challenge_id, user_id, role, status, point_status, applied_at, joined_at)
-				VALUES (:challengeId, :userId, :role, 'ACTIVE', 'HELD', :joined, :joined)
+		long participationId = jdbc.sql("""
+				INSERT INTO morak.participation (challenge_id, user_id, role, status, point_status, deposit_amount,
+												applied_at, joined_at)
+				VALUES (:challengeId, :userId, :role, 'ACTIVE', 'HELD', 1000, :joined, :joined)
 				RETURNING id
 				""")
 				.param("challengeId", challengeId)
@@ -246,6 +268,16 @@ class ReviewExpelIntegrationTest {
 				.param("joined", joined)
 				.query(Long.class)
 				.single();
+		points.grant(userId, PointGrantReason.SIGNUP_GIFT, 10_000, "SIGNUP:" + userId);
+		points.deposit(userId, participationId, "포인트 챌린지", 1_000);
+		return participationId;
+	}
+
+	/** 정산 원장. 사용자:종류:개수 */
+	private List<String> ledger(String table) {
+		return jdbc.sql("SELECT a.user_id || ':' || t.type || ':' || t.amount FROM morak." + table + " t JOIN morak."
+				+ table.replace("transaction", "account") + " a ON a.id = t.account_id WHERE t.type = 'SETTLE'"
+				+ " ORDER BY a.user_id").query(String.class).list();
 	}
 
 	private long cert(long challengeId, long participationId, String day, String status) {
