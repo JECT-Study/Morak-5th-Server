@@ -1,18 +1,27 @@
 package com.morak.feature.wood.infrastructure.persistence;
 
+import com.morak.feature.wood.domain.entity.WoodAccount;
 import com.morak.feature.wood.domain.repository.WoodAccountRepository;
 import java.time.LocalDateTime;
+import java.util.Optional;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
-/** 락과 잔액 변경은 RETURNING으로 결과를 바로 받아야 해서 JDBC로 처리한다(포인트 계정과 같다). */
+/** 조회는 JPA로, 락과 잔액 변경은 RETURNING으로 결과를 바로 받아야 해서 JDBC로 처리한다(포인트 계정과 같다). */
 @Repository
 public class WoodAccountRepositoryAdapter implements WoodAccountRepository {
 
+	private final JpaWoodAccountRepository jpaRepository;
 	private final JdbcClient jdbc;
 
-	public WoodAccountRepositoryAdapter(JdbcClient jdbc) {
+	public WoodAccountRepositoryAdapter(JpaWoodAccountRepository jpaRepository, JdbcClient jdbc) {
+		this.jpaRepository = jpaRepository;
 		this.jdbc = jdbc;
+	}
+
+	@Override
+	public Optional<WoodAccount> findByUserId(Long userId) {
+		return jpaRepository.findByUserId(userId);
 	}
 
 	/** 동시에 처음 만드는 경우 늦은 쪽은 유니크 인덱스에서 기다렸다가 아무것도 하지 않고, 이어서 같은 행을 잠근다. */

@@ -1,10 +1,13 @@
 package com.morak.feature.wood.application.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import com.morak.common.exception.BusinessException;
 import com.morak.feature.wood.application.dto.WoodChangeResult;
+import com.morak.feature.wood.application.dto.WoodLedgerResult;
+import com.morak.feature.wood.domain.entity.WoodAccount;
 import com.morak.feature.wood.domain.entity.WoodTransaction;
 import com.morak.feature.wood.domain.entity.WoodTransactionType;
 import com.morak.feature.wood.domain.exception.WoodErrorCode;
@@ -16,6 +19,7 @@ import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -24,7 +28,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.function.Executable;
 import org.springframework.dao.DataIntegrityViolationException;
 
-/** 장작 정산 적립(위키 §4.5). 실제 DB 락·유니크 제약은 정산 통합 테스트에서 확인한다. */
+/** 장작 정산 적립(위키 §4.5)과 잔액·원장 조회. 실제 DB 락·유니크 제약은 정산 통합 테스트에서 확인한다. */
 class WoodServiceTest {
 
 	private static final Long USER = 10L;
@@ -98,6 +102,95 @@ class WoodServiceTest {
 		service.settle(USER, 7L, "가".repeat(50), 750);
 	}
 
+	@Test
+	void balanceIsCurrentBalanceOrZeroWithoutAccount() {
+		assertEquals(0, service.getBalance(USER));
+
+		service.settle(USER, 7L, TITLE, 750);
+		service.settle(USER, 8L, TITLE, 1_750);
+
+		assertEquals(2_500, service.getBalance(USER));
+		assertEquals(0, service.getBalance(OTHER_USER));
+	}
+
+	@Test
+	void ledgerShowsBalanceAndTransactionsNewestFirst() {
+		service.settle(USER, 7L, "먼저 끝난 챌린지", 750);
+		service.settle(USER, 8L, TITLE, 1_750);
+		service.settle(OTHER_USER, 9L, TITLE, 600);
+
+		WoodLedgerResult ledger = service.getLedger(USER, null, null);
+
+		assertEquals(2_500, ledger.balance());
+		assertEquals(2, ledger.transactions().size());
+		WoodLedgerResult.Entry latest = ledger.transactions().get(0);
+		assertEquals(WoodTransactionType.SETTLE, latest.type());
+		assertEquals(TITLE, latest.challengeTitle());
+		assertEquals(1_750, latest.amount());
+		assertEquals(2_500, latest.balanceAfter());
+		assertEquals(Instant.parse("2026-11-27T15:10:00.123456Z"), latest.createdAt());
+		assertEquals("먼저 끝난 챌린지", ledger.transactions().get(1).challengeTitle());
+		assertNull(ledger.nextCursor());
+	}
+
+	@Test
+	void ledgerPagesWithCursor() {
+		for (long participation = 1; participation <= 5; participation++) {
+			service.settle(USER, participation, TITLE, 100);
+		}
+
+		WoodLedgerResult first = service.getLedger(USER, null, 2);
+		WoodLedgerResult second = service.getLedger(USER, first.nextCursor(), 2);
+		WoodLedgerResult last = service.getLedger(USER, second.nextCursor(), 2);
+
+		assertEquals(List.of(5L, 4L), ids(first));
+		assertEquals(4L, first.nextCursor());
+		assertEquals(List.of(3L, 2L), ids(second));
+		assertEquals(List.of(1L), ids(last));
+		assertNull(last.nextCursor());
+		assertEquals(500, last.balance());
+	}
+
+	@Test
+	void ledgerWithoutAccountIsEmpty() {
+		WoodLedgerResult ledger = service.getLedger(USER, null, null);
+
+		assertEquals(0, ledger.balance());
+		assertEquals(List.of(), ledger.transactions());
+		assertNull(ledger.nextCursor());
+	}
+
+	@Test
+	void ledgerLimitIsClampedToRange() {
+		service.settle(USER, 7L, TITLE, 750);
+		service.settle(USER, 8L, TITLE, 750);
+
+		assertEquals(1, service.getLedger(USER, null, 0).transactions().size());
+		assertEquals(2, service.getLedger(USER, null, 1_000).transactions().size());
+	}
+
+	@Test
+	void ledgerLimitIsCappedAtMaxLimit() {
+		for (long participation = 1; participation <= 101; participation++) {
+			service.settle(USER, participation, TITLE, 1);
+		}
+
+		WoodLedgerResult ledger = service.getLedger(USER, null, 1_000);
+
+		assertEquals(WoodService.MAX_LIMIT, ledger.transactions().size());
+		assertEquals(2L, ledger.nextCursor());
+	}
+
+	@Test
+	void nonPositiveCursorIsRejected() {
+		assertRejected(WoodErrorCode.INVALID_CURSOR, () -> service.getLedger(USER, 0L, null));
+		assertRejected(WoodErrorCode.INVALID_CURSOR, () -> service.getLedger(USER, -1L, null));
+	}
+
+	private static List<Long> ids(WoodLedgerResult ledger) {
+		return ledger.transactions().stream().map(WoodLedgerResult.Entry::id).toList();
+	}
+
 	private static void assertRejected(WoodErrorCode expected, Executable action) {
 		assertEquals(expected, assertThrows(BusinessException.class, action).getErrorCode());
 	}
@@ -107,6 +200,19 @@ class WoodServiceTest {
 
 		private final Map<Long, Long> accountIds = new HashMap<>();
 		private final Map<Long, Long> balances = new HashMap<>();
+
+		@Override
+		public Optional<WoodAccount> findByUserId(Long userId) {
+			if (!accountIds.containsKey(userId)) {
+				return Optional.empty();
+			}
+			Long accountId = accountIds.get(userId);
+			WoodAccount account = newAccount();
+			setField(account, "id", accountId);
+			setField(account, "userId", userId);
+			setField(account, "balance", balances.get(accountId));
+			return Optional.of(account);
+		}
 
 		@Override
 		public Long lockForUpdate(Long userId, LocalDateTime nowUtc) {
@@ -144,6 +250,27 @@ class WoodServiceTest {
 		@Override
 		public Optional<WoodTransaction> findByIdempotencyKey(String idempotencyKey) {
 			return saved.stream().filter(t -> t.getIdempotencyKey().equals(idempotencyKey)).findFirst();
+		}
+
+		@Override
+		public List<WoodTransaction> findByAccountId(Long accountId, Long beforeId, int limit) {
+			return saved.stream()
+					.filter(t -> t.getAccountId().equals(accountId))
+					.filter(t -> beforeId == null || t.getId() < beforeId)
+					.sorted(Comparator.comparing(WoodTransaction::getId).reversed())
+					.limit(limit)
+					.toList();
+		}
+	}
+
+	/** 장작 계정은 DB UPSERT로만 만들어 공개 생성자가 없다. */
+	private static WoodAccount newAccount() {
+		try {
+			var constructor = WoodAccount.class.getDeclaredConstructor();
+			constructor.setAccessible(true);
+			return constructor.newInstance();
+		} catch (ReflectiveOperationException exception) {
+			throw new IllegalStateException(exception);
 		}
 	}
 

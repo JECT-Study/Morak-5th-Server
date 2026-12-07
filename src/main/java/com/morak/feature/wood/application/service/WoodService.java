@@ -2,6 +2,8 @@ package com.morak.feature.wood.application.service;
 
 import com.morak.common.exception.BusinessException;
 import com.morak.feature.wood.application.dto.WoodChangeResult;
+import com.morak.feature.wood.application.dto.WoodLedgerResult;
+import com.morak.feature.wood.domain.entity.WoodAccount;
 import com.morak.feature.wood.domain.entity.WoodTransaction;
 import com.morak.feature.wood.domain.entity.WoodTransactionType;
 import com.morak.feature.wood.domain.exception.WoodErrorCode;
@@ -10,14 +12,16 @@ import com.morak.feature.wood.domain.repository.WoodTransactionRepository;
 import java.time.Clock;
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
+import java.util.List;
 import java.util.Optional;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * 장작 적립(위키 §2 장작, §4.5 포인트·장작 분할). 장작은 정산에서만 적립하고 포인트로 바꿀 수 없다. 잔액 변경과 원장 기록은 한
- * 트랜잭션이라 둘 중 하나만 반영되는 일이 없다. 잔액·원장 조회 API는 아직 없다.
+ * 장작 적립과 잔액·원장 조회(위키 §2 장작, §4.5 포인트·장작 분할, §4.6). 장작은 정산에서만 적립하고 포인트로 바꿀 수 없다.
+ * 잔액 변경과 원장 기록은 한 트랜잭션이라 둘 중 하나만 반영되는 일이 없다. 원장 조회는 포인트 원장과 같은 방식이다.
  *
  * <p>장작 계정 잠금은 락 순서의 마지막이다: 포인트 계정 → 챌린지 → 참가자 → 장작 계정. 지금은 정산만 장작 계정을 잠그고, 정산은
  * 그 사용자의 포인트 계정을 잠근 채 호출한다.
@@ -29,6 +33,9 @@ import org.springframework.transaction.annotation.Transactional;
  */
 @Service
 public class WoodService {
+
+	public static final int DEFAULT_LIMIT = 20;
+	public static final int MAX_LIMIT = 100;
 
 	private final WoodAccountRepository accountRepository;
 	private final WoodTransactionRepository transactionRepository;
@@ -65,6 +72,35 @@ public class WoodService {
 		long balanceAfter = accountRepository.increase(accountId, amount, now);
 		return WoodChangeResult.from(save(command,
 				WoodTransaction.settle(accountId, participationId, challengeTitle, amount, balanceAfter, now)));
+	}
+
+	/** 현재 장작 잔액. 계정이 없으면(아직 적립받은 적 없음) 0이다. */
+	@Transactional(readOnly = true)
+	public long getBalance(Long userId) {
+		return accountRepository.findByUserId(userId).map(WoodAccount::getBalance).orElse(0L);
+	}
+
+	/**
+	 * 현재 잔액과 거래 내역 (id 내림차순 = 최신순). before가 있으면 그 id보다 오래된 거래부터.
+	 * REPEATABLE READ로 두 조회가 같은 시점을 보게 해, 그 사이 적립이 커밋돼도 잔액과 내역이 어긋나지 않는다.
+	 * 계정이 없으면 잔액 0, 내역 없음. limit은 1~100으로 맞춘다. 포인트 원장 조회({@code PointService.getLedger})와 같다.
+	 */
+	@Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+	public WoodLedgerResult getLedger(Long userId, Long before, Integer limit) {
+		if (before != null && before <= 0) {
+			throw rejected(WoodErrorCode.INVALID_CURSOR, "userId=" + userId + " before=" + before);
+		}
+		int size = limit == null ? DEFAULT_LIMIT : Math.max(1, Math.min(limit, MAX_LIMIT));
+		return accountRepository.findByUserId(userId)
+				.map(account -> {
+					// 한 개 더 읽어 다음 페이지가 있는지 판단한다.
+					List<WoodTransaction> rows = transactionRepository.findByAccountId(account.getId(), before, size + 1);
+					boolean hasNext = rows.size() > size;
+					List<WoodTransaction> page = hasNext ? rows.subList(0, size) : rows;
+					Long nextCursor = hasNext ? page.get(page.size() - 1).getId() : null;
+					return WoodLedgerResult.of(account.getBalance(), page, nextCursor);
+				})
+				.orElseGet(WoodLedgerResult::empty);
 	}
 
 	/** 이미 처리한 키면 처음 결과를 돌려준다. 계정·종류·개수가 다르면 호출한 쪽이 키를 잘못 만든 것이라 거절한다. */

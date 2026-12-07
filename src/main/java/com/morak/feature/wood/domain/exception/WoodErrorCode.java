@@ -7,7 +7,8 @@ public enum WoodErrorCode implements ErrorCode {
 	INVALID_AMOUNT("WOOD_001", "장작 개수는 1 이상이어야 합니다.", HttpStatus.BAD_REQUEST),
 	MISSING_REQUIRED_VALUE("WOOD_002", "장작 처리에 필요한 값이 없습니다.", HttpStatus.BAD_REQUEST),
 	INVALID_CHALLENGE_TITLE("WOOD_003", "챌린지 이름은 1자 이상 50자 이하여야 합니다.", HttpStatus.BAD_REQUEST),
-	IDEMPOTENCY_KEY_CONFLICT("WOOD_004", "같은 키로 다른 내용의 장작 거래가 이미 처리되었습니다.", HttpStatus.CONFLICT);
+	IDEMPOTENCY_KEY_CONFLICT("WOOD_004", "같은 키로 다른 내용의 장작 거래가 이미 처리되었습니다.", HttpStatus.CONFLICT),
+	INVALID_CURSOR("WOOD_005", "before는 1 이상이어야 합니다.", HttpStatus.BAD_REQUEST);
 
 	private final String code;
 	private final String message;
