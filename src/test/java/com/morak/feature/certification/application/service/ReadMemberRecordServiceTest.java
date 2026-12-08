@@ -1,12 +1,14 @@
 package com.morak.feature.certification.application.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import com.morak.common.exception.BusinessException;
 import com.morak.common.exception.CommonErrorCode;
 import com.morak.feature.certification.application.dto.result.MemberRecord;
+import com.morak.feature.certification.application.dto.result.MyCertificationRecord;
 import com.morak.feature.certification.application.port.out.CertificationImageUrls;
 import com.morak.feature.certification.application.port.out.CertificationMemberRecordStore;
 import com.morak.feature.certification.application.port.out.CertificationMemberRecordTargets;
@@ -22,6 +24,10 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.TransactionStatus;
+import org.springframework.transaction.support.SimpleTransactionStatus;
 
 /** 2026-12-02(수) 12:00 KST 기준. 챌린지는 11/20~12/14라 의무일은 11/20~12/01(12일)이다. */
 class ReadMemberRecordServiceTest {
@@ -34,12 +40,15 @@ class ReadMemberRecordServiceTest {
 
 	private final FakeTargets targets = new FakeTargets();
 	private final FakeStore store = new FakeStore();
+	private final FakeTransactions transactions = new FakeTransactions();
 	private final ReadMemberRecordService service = new ReadMemberRecordService(
 			targets, store, keys -> {
+				// 사진 서명은 외부 호출이라 DB 트랜잭션 밖에서 해야 한다.
+				assertFalse(transactions.open, "서명은 트랜잭션 밖에서 해야 한다");
 				Map<String, String> urls = new HashMap<>();
 				keys.forEach(key -> urls.put(key, "https://img/" + key));
 				return urls;
-			}, Clock.fixed(Instant.parse("2026-12-02T03:00:00Z"), ZoneOffset.UTC));
+			}, transactions, Clock.fixed(Instant.parse("2026-12-02T03:00:00Z"), ZoneOffset.UTC));
 
 	@Test
 	void summarizesRateStreakWeekAndRecentPhotos() {
@@ -119,6 +128,66 @@ class ReadMemberRecordServiceTest {
 	}
 
 	@Test
+	void myRecordHasOneDayPerObligationDayUpToTodayWithFailCount() {
+		targets.addMember(VIEWER, 100L, "ACTIVE");
+		for (int day = 20; day <= 30; day++) {
+			if (day != 22 && day != 25) {
+				store.add(100L, date(11, day), "APPROVED");
+			}
+		}
+		store.add(100L, date(11, 22), "REJECTED");
+		store.add(100L, date(11, 25), "FAILED");
+		store.add(100L, date(12, 1), "PENDING");
+
+		MyCertificationRecord record = service.readMine(VIEWER, CHALLENGE);
+
+		// 12/02~11/20 = 13칸, 최신순. 오늘(12/2)은 아직 제출 전이다.
+		assertEquals(13, record.days().size());
+		assertEquals(new MyCertificationRecord.Day(TODAY, "NOT_SUBMITTED", null, null, null), record.days().getFirst());
+
+		// 오늘 거절돼도 퇴장 판정처럼 실패 수에는 내일부터 들어간다.
+		store.add(100L, TODAY, "REJECTED");
+		MyCertificationRecord rejectedToday = service.readMine(VIEWER, CHALLENGE);
+		assertEquals("REJECTED", rejectedToday.days().getFirst().status());
+		assertEquals(2, rejectedToday.failCount());
+		assertEquals("PENDING", record.days().get(1).status());
+		MyCertificationRecord.Day failed = record.days().get(7);
+		assertEquals(date(11, 25), failed.certDate());
+		assertEquals("FAILED", failed.status());
+		assertNull(failed.imageUrl());
+		assertEquals(date(11, 20), record.days().getLast().certDate());
+		assertEquals("https://img/k-2026-11-20", record.days().getLast().imageUrl());
+		// 11/20~12/01 중 판정 대기 1일을 뺀 11일, 성공 9일 → 81.8 → 82%
+		assertEquals(82, record.certificationRate());
+		assertEquals(2, record.failCount());
+		// 11/20~12/14 = 25일 → (25*15+99)/100 = 4
+		assertEquals(4, record.expelThreshold());
+	}
+
+	@Test
+	void myRecordStopsTheDayBeforeAnEarlyEnd() {
+		targets.window = new CertificationMemberRecordTargets.Window(START, date(11, 25));
+		targets.addMember(VIEWER, 100L, "EARLY_ENDED");
+
+		MyCertificationRecord record = service.readMine(VIEWER, CHALLENGE);
+
+		assertEquals(date(11, 24), record.days().getFirst().certDate());
+		assertEquals(5, record.days().size());
+	}
+
+	@Test
+	void myRecordIsEmptyBeforeTheStartAndForbiddenToNonMembers() {
+		targets.window = new CertificationMemberRecordTargets.Window(TODAY.plusDays(1), TODAY.plusDays(7));
+		targets.addMember(VIEWER, 100L, "ACTIVE");
+		MyCertificationRecord notStarted = service.readMine(VIEWER, CHALLENGE);
+		assertEquals(List.of(), notStarted.days());
+		assertNull(notStarted.certificationRate());
+
+		assertEquals(CertificationErrorCode.FEED_NOT_MEMBER,
+				assertThrows(BusinessException.class, () -> service.readMine(TARGET, CHALLENGE)).getErrorCode());
+	}
+
+	@Test
 	void ratesRoundHalfUpToWholePercent() {
 		assertEquals(92, ReadMemberRecordService.rate(11, 12));
 		assertEquals(67, ReadMemberRecordService.rate(2, 3));
@@ -159,7 +228,7 @@ class ReadMemberRecordServiceTest {
 
 		void add(long participationId, LocalDate certDate, String status) {
 			boolean photo = !status.equals("FAILED");
-			Row row = new Row(++sequence, certDate, status, photo ? "k-" + certDate : null);
+			Row row = new Row(++sequence, certDate, status, photo ? "k-" + certDate : null, null);
 			rows.add(row);
 			byParticipation.computeIfAbsent(participationId, id -> new ArrayList<>()).add(row);
 		}
@@ -181,5 +250,26 @@ class ReadMemberRecordServiceTest {
 				Set.of(date(12, 1), date(11, 30)), Set.of()));
 		assertEquals(1, ReadMemberRecordService.currentStreak(window, TODAY,
 				Set.of(date(12, 1), date(11, 29)), Set.of()));
+	}
+
+	private static class FakeTransactions implements PlatformTransactionManager {
+
+		boolean open;
+
+		@Override
+		public TransactionStatus getTransaction(TransactionDefinition definition) {
+			open = true;
+			return new SimpleTransactionStatus();
+		}
+
+		@Override
+		public void commit(TransactionStatus status) {
+			open = false;
+		}
+
+		@Override
+		public void rollback(TransactionStatus status) {
+			open = false;
+		}
 	}
 }

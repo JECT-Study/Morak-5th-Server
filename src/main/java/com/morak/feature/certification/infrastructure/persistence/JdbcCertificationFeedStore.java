@@ -1,10 +1,14 @@
 package com.morak.feature.certification.infrastructure.persistence;
 
 import com.morak.feature.certification.application.port.out.CertificationFeedStore;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Optional;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 
@@ -44,5 +48,34 @@ class JdbcCertificationFeedStore implements CertificationFeedStore {
 							rs.getInt("like_count"), rs.getBoolean("liked"));
 				})
 				.list();
+	}
+
+	@Override
+	public Optional<DetailRow> findDetail(long challengeId, long certificationId) {
+		// 판정자 역할·닉네임은 운영진 검수 상세처럼 같은 쿼리에서 붙인다. 참가는 (challenge_id, user_id) 유니크라 1행이다.
+		return jdbc.sql("""
+				SELECT c.id, c.participation_id, c.cert_date, c.status, c.submitted_at, ci.image_key, c.judged_by,
+					ch.point_amount > 0 AS judged_by_admin, jp.role AS judge_role, ju.nickname AS judge_nickname,
+					c.judged_at, c.reject_reason
+				FROM morak.certification c
+				JOIN morak.challenge ch ON ch.id = c.challenge_id
+				LEFT JOIN morak.certification_image ci ON ci.certification_id = c.id AND ci.sort_order = 0
+				LEFT JOIN morak.participation jp ON jp.challenge_id = c.challenge_id AND jp.user_id = c.judged_by
+				LEFT JOIN morak.users ju ON ju.id = c.judged_by
+				WHERE c.id = :id AND c.challenge_id = :challengeId
+				""")
+				.param("id", certificationId)
+				.param("challengeId", challengeId)
+				.query((rs, rowNum) -> new DetailRow(rs.getLong("id"), rs.getLong("participation_id"),
+						rs.getObject("cert_date", LocalDate.class), rs.getString("status"), instant(rs, "submitted_at"),
+						rs.getString("image_key"), rs.getObject("judged_by", Long.class), rs.getBoolean("judged_by_admin"),
+						rs.getString("judge_role"), rs.getString("judge_nickname"), instant(rs, "judged_at"),
+						rs.getString("reject_reason")))
+				.optional();
+	}
+
+	private static Instant instant(ResultSet rs, String column) throws SQLException {
+		LocalDateTime value = rs.getObject(column, LocalDateTime.class);
+		return value == null ? null : value.toInstant(ZoneOffset.UTC);
 	}
 }

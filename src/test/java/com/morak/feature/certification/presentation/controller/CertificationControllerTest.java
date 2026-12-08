@@ -19,6 +19,7 @@ import com.morak.feature.auth.infrastructure.security.LoginUserJwtConverter;
 import com.morak.feature.certification.application.service.JudgeCertificationService;
 import com.morak.feature.certification.application.service.LikeCertificationService;
 import com.morak.feature.certification.application.service.ReadCertificationFeedService;
+import com.morak.feature.certification.application.service.ReadMemberRecordService;
 import com.morak.feature.certification.application.service.SubmitCertificationService;
 import java.time.LocalDate;
 import java.util.List;
@@ -39,7 +40,7 @@ import org.springframework.test.web.servlet.request.RequestPostProcessor;
 
 /** 인증 제출·판정 API의 권한과 요청 검증. 업무 규칙은 서비스 테스트가 본다. */
 @WebMvcTest(
-		controllers = {CertificationController.class, CertificationJudgeController.class},
+		controllers = {CertificationController.class, CertificationJudgeController.class, MemberRecordController.class},
 		properties = "morak.auth.jwt.secret=01234567890123456789012345678901")
 @Import({SecurityConfig.class, LoginUserJwtConverter.class})
 class CertificationControllerTest {
@@ -60,6 +61,9 @@ class CertificationControllerTest {
 
 	@MockitoBean
 	private JudgeCertificationService judgeService;
+
+	@MockitoBean
+	private ReadMemberRecordService memberRecordService;
 
 	@MockitoBean
 	private AuthenticateUserService authenticateUserService;
@@ -83,6 +87,8 @@ class CertificationControllerTest {
 		"PUT, /challenges/10/certifications/5/like",
 		"DELETE, /challenges/10/certifications/5/like",
 		"GET, /challenges/10/certifications/pending-judgments",
+		"GET, /challenges/10/certifications/5",
+		"GET, /challenges/10/certifications/me",
 		"POST, /challenges/10/certifications/5/approve",
 		"POST, /challenges/10/certifications/5/reject"
 	})
@@ -91,7 +97,16 @@ class CertificationControllerTest {
 		mvc.perform(request).andExpect(status().isUnauthorized());
 		mvc.perform(request.with(loggedIn(false))).andExpect(status().isForbidden());
 
-		verifyNoInteractions(submitService, feedService, likeService, judgeService);
+		verifyNoInteractions(submitService, feedService, likeService, judgeService, memberRecordService);
+	}
+
+	@Test
+	void numericIdGoesToDetailAndMeGoesToMyRecord() throws Exception {
+		mvc.perform(get("/challenges/10/certifications/5").with(loggedIn(true))).andExpect(status().isOk());
+		mvc.perform(get("/challenges/10/certifications/me").with(loggedIn(true))).andExpect(status().isOk());
+
+		verify(feedService).readDetail(1L, 10L, 5L);
+		verify(memberRecordService).readMine(1L, 10L);
 	}
 
 	@Test

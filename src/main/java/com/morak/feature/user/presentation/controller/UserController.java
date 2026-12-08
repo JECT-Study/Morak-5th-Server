@@ -17,6 +17,7 @@ import com.morak.feature.user.presentation.dto.response.NicknameCheckResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import java.io.IOException;
 import java.util.List;
@@ -38,6 +39,7 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
 @RestController
+@Tag(name = "유저", description = "회원 정보·약관·온보딩·프로필·탈퇴 API")
 @RequestMapping("/users")
 public class UserController {
 

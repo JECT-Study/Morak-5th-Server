@@ -7,6 +7,7 @@ import com.morak.feature.user.application.service.WithdrawUserService;
 import com.morak.feature.user.domain.vo.UserId;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import java.util.Map;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -14,6 +15,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
+@Tag(name = "유저", description = "회원 정보·약관·온보딩·프로필·탈퇴 API")
 @RequestMapping("/users")
 public class WithdrawalController {
 

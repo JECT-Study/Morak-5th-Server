@@ -3,6 +3,7 @@ package com.morak.feature.certification.infrastructure.persistence;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import com.morak.feature.certification.application.port.out.CertificationFeedStore;
+import com.morak.feature.certification.application.port.out.CertificationFeedStore.DetailRow;
 import com.morak.feature.certification.application.port.out.CertificationFeedStore.FeedRow;
 import com.morak.feature.certification.application.port.out.CertificationLikeStore;
 import java.util.Optional;
@@ -58,6 +59,7 @@ class CertificationFeedStoreIntegrationTest {
 		jdbc.sql("DELETE FROM morak.certification_reaction").update();
 		jdbc.sql("DELETE FROM morak.certification_image").update();
 		jdbc.sql("DELETE FROM morak.certification").update();
+		jdbc.sql("DELETE FROM morak.participation").update();
 		jdbc.sql("DELETE FROM morak.challenge").update();
 		challengeId = jdbc.sql("""
 				INSERT INTO morak.challenge (owner_user_id, title, category, invite_code, status, start_date, end_date,
@@ -138,6 +140,34 @@ class CertificationFeedStoreIntegrationTest {
 
 		assertEquals(Optional.of("PENDING"), likes.findStatus(challengeId, id));
 		assertEquals(Optional.empty(), likes.findStatus(challengeId + 1, id));
+	}
+
+	@Test
+	void detailCarriesTheJudgesRoleNicknameAndReason() {
+		long judge = jdbc.sql("""
+				INSERT INTO morak.users (nickname, status, created_at, updated_at)
+				VALUES ('판정방장', 'ACTIVE', now(), now()) RETURNING id
+				""").query(Long.class).single();
+		jdbc.sql("""
+				INSERT INTO morak.participation (challenge_id, user_id, role, status, point_status, applied_at, joined_at)
+				VALUES (:challengeId, :userId, 'HOST', 'ACTIVE', 'NONE', now(), now())
+				""").param("challengeId", challengeId).param("userId", judge).update();
+		long id = insert(ME, "REJECTED", "2026-11-24T01:00:00Z", "m1");
+		jdbc.sql("UPDATE morak.certification SET judged_by = :judge, judged_at = :at, reject_reason = '흐림' WHERE id = :id")
+				.param("judge", judge).param("at", LocalDateTime.of(2026, 11, 24, 5, 0)).param("id", id).update();
+
+		assertEquals(Optional.of(new DetailRow(id, ME, DAY, "REJECTED", Instant.parse("2026-11-24T01:00:00Z"), "m1", judge,
+				false, "HOST", "판정방장", Instant.parse("2026-11-24T05:00:00Z"), "흐림")),
+				store.findDetail(challengeId, id));
+		assertEquals(Optional.empty(), store.findDetail(challengeId + 1, id));
+	}
+
+	@Test
+	void detailOfAMissedDayHasNoPhotoOrJudge() {
+		long id = insert(ME, "FAILED", null, null);
+
+		assertEquals(Optional.of(new DetailRow(id, ME, DAY, "FAILED", null, null, null, false, null, null, null, null)),
+				store.findDetail(challengeId, id));
 	}
 
 	private long insert(long participationId, String status, String submittedAt, String imageKey) {

@@ -1,5 +1,6 @@
 package com.morak.feature.challenge.presentation.controller;
 
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
@@ -10,6 +11,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.morak.common.config.SecurityConfig;
+import com.morak.common.exception.BusinessException;
 import com.morak.common.image.UploadedImages;
 import com.morak.feature.auth.application.dto.result.LoginUser;
 import com.morak.feature.auth.application.service.AuthenticateUserService;
@@ -23,6 +25,7 @@ import com.morak.feature.challenge.application.service.DiscardChallengeService;
 import com.morak.feature.challenge.application.service.ReadChallengeService;
 import com.morak.feature.challenge.application.service.RescheduleChallengeService;
 import com.morak.feature.challenge.domain.enums.ChallengeCategory;
+import com.morak.feature.challenge.domain.exception.ChallengeErrorCode;
 import java.time.LocalDate;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -78,9 +81,6 @@ class ChallengeControllerTest {
 
 	@ParameterizedTest
 	@CsvSource({
-		"GET, /challenges",
-		"GET, /challenges/categories",
-		"GET, /challenges/10",
 		"GET, /challenges/by-code/ABC123",
 		"POST, /challenges",
 		"POST, /challenges/10/reschedule",
@@ -92,6 +92,31 @@ class ChallengeControllerTest {
 		mvc.perform(request.with(loggedIn(false))).andExpect(status().isForbidden());
 
 		verifyNoInteractions(createService, readService, coverImages, rescheduleService, discardService);
+	}
+
+	@Test
+	void anonymousCanBrowseListCategoriesAndDetail() throws Exception {
+		mvc.perform(get("/challenges")).andExpect(status().isOk());
+		mvc.perform(get("/challenges/categories")).andExpect(status().isOk());
+		mvc.perform(get("/challenges/10")).andExpect(status().isOk());
+
+		// 비로그인은 사용자 없이(null) 조회한다. 비공개 챌린지는 서비스가 403으로 막는다.
+		verify(readService).get(10L, null);
+	}
+
+	@Test
+	void anonymousDetailOfAPrivateChallengeIsForbidden() throws Exception {
+		when(readService.get(10L, null)).thenThrow(new BusinessException(ChallengeErrorCode.PRIVATE_CHALLENGE_FORBIDDEN));
+
+		mvc.perform(get("/challenges/10")).andExpect(status().isForbidden());
+	}
+
+	@Test
+	void notOnboardedUserBrowsesWithTheirIdAndOtherApisStillNeedLogin() throws Exception {
+		mvc.perform(get("/challenges/10").with(loggedIn(false))).andExpect(status().isOk());
+		verify(readService).get(10L, 1L);
+
+		mvc.perform(get("/challenges/abc")).andExpect(status().isUnauthorized());
 	}
 
 	@Test

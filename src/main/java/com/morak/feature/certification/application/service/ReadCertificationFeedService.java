@@ -2,8 +2,10 @@ package com.morak.feature.certification.application.service;
 
 import com.morak.common.exception.BusinessException;
 import com.morak.common.exception.CommonErrorCode;
+import com.morak.feature.certification.application.dto.result.CertificationDetail;
 import com.morak.feature.certification.application.dto.result.CertificationFeed;
 import com.morak.feature.certification.application.port.out.CertificationFeedStore;
+import com.morak.feature.certification.application.port.out.CertificationFeedStore.DetailRow;
 import com.morak.feature.certification.application.port.out.CertificationFeedStore.FeedRow;
 import com.morak.feature.certification.application.port.out.CertificationFeedTargets;
 import com.morak.feature.certification.application.port.out.CertificationFeedTargets.Submitter;
@@ -35,6 +37,7 @@ public class ReadCertificationFeedService {
 	private static final Logger log = LoggerFactory.getLogger(ReadCertificationFeedService.class);
 	private static final ZoneId KST = ZoneId.of("Asia/Seoul");
 	static final Set<String> VIEWABLE_STATUSES = Set.of("ACTIVE", "COMPLETED", "EARLY_ENDED");
+	private static final Set<String> APPROVED_STATUSES = Set.of("APPROVED", "AUTO_APPROVED");
 
 	private final CertificationFeedTargets targets;
 	private final CertificationFeedStore store;
@@ -51,15 +54,7 @@ public class ReadCertificationFeedService {
 
 	/** @param date null이면 오늘(KST) */
 	public CertificationFeed read(long userId, long challengeId, LocalDate date) {
-		if (!targets.challengeExists(challengeId)) {
-			throw new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND);
-		}
-		Viewer viewer = targets.findViewer(challengeId, userId)
-				.filter(found -> VIEWABLE_STATUSES.contains(found.status()))
-				.orElseThrow(() -> {
-					log.warn("인증 피드 조회 거절: 참여 확정자가 아니다. challengeId={} userId={}", challengeId, userId);
-					return new BusinessException(CertificationErrorCode.FEED_NOT_MEMBER);
-				});
+		Viewer viewer = viewer(userId, challengeId);
 		LocalDate certDate = date == null ? LocalDate.now(clock.withZone(KST)) : date;
 
 		List<FeedRow> rows = store.find(challengeId, certDate, viewer.participationId(), userId);
@@ -79,5 +74,51 @@ public class ReadCertificationFeedService {
 				})
 				.toList();
 		return new CertificationFeed(certDate, items);
+	}
+
+	/**
+	 * 인증 한 건의 상세. 조회 범위는 피드와 같고, 다른 팀원의 인증은 승인된 것만 보인다(위키 §4.4). 볼 수 없는 인증은 있는지도 알리지
+	 * 않으려고 404로 답한다.
+	 *
+	 * <p>TODO(D-57): 경로·응답 필드·판정자 표시(운영진은 역할만)는 제안값이다.
+	 */
+	public CertificationDetail readDetail(long userId, long challengeId, long certificationId) {
+		Viewer viewer = viewer(userId, challengeId);
+		DetailRow row = store.findDetail(challengeId, certificationId)
+				.filter(found -> found.participationId() == viewer.participationId()
+						|| APPROVED_STATUSES.contains(found.status()))
+				.orElseThrow(() -> new BusinessException(CertificationErrorCode.NOT_FOUND));
+		Submitter submitter = targets.findSubmitters(List.of(row.participationId())).get(row.participationId());
+		if (submitter == null) {
+			throw new BusinessException(CertificationErrorCode.NOT_FOUND);
+		}
+		String imageUrl = row.imageKey() == null ? null
+				: imageUrls.resolveByKey(List.of(row.imageKey())).get(row.imageKey());
+		return new CertificationDetail(row.certificationId(), submitter.userId(), submitter.nickname(),
+				submitter.profileImageUrl(), submitter.role(), row.certDate(), row.status(), row.submittedAt(), imageUrl,
+				row.participationId() == viewer.participationId(), row.judgedAt(), judge(row), row.rejectReason());
+	}
+
+	/** 자동 승인은 판정자가 없다. 운영진은 역할만 보여 준다(Figma). */
+	static CertificationDetail.Judge judge(DetailRow row) {
+		if (row.judgedBy() == null) {
+			return null;
+		}
+		if (row.judgedByAdmin()) {
+			return new CertificationDetail.Judge(null, null, "ADMIN");
+		}
+		return new CertificationDetail.Judge(row.judgedBy(), row.judgeNickname(), row.judgeRole());
+	}
+
+	private Viewer viewer(long userId, long challengeId) {
+		if (!targets.challengeExists(challengeId)) {
+			throw new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND);
+		}
+		return targets.findViewer(challengeId, userId)
+				.filter(found -> VIEWABLE_STATUSES.contains(found.status()))
+				.orElseThrow(() -> {
+					log.warn("인증 조회 거절: 참여 확정자가 아니다. challengeId={} userId={}", challengeId, userId);
+					return new BusinessException(CertificationErrorCode.FEED_NOT_MEMBER);
+				});
 	}
 }
