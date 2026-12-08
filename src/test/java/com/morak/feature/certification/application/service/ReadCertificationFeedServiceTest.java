@@ -1,6 +1,7 @@
 package com.morak.feature.certification.application.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -11,8 +12,10 @@ import static org.mockito.Mockito.when;
 
 import com.morak.common.exception.BusinessException;
 import com.morak.common.exception.CommonErrorCode;
+import com.morak.feature.certification.application.dto.result.CertificationDetail;
 import com.morak.feature.certification.application.dto.result.CertificationFeed;
 import com.morak.feature.certification.application.port.out.CertificationFeedStore;
+import com.morak.feature.certification.application.port.out.CertificationFeedStore.DetailRow;
 import com.morak.feature.certification.application.port.out.CertificationFeedStore.FeedRow;
 import com.morak.feature.certification.application.port.out.CertificationFeedTargets;
 import com.morak.feature.certification.application.port.out.CertificationFeedTargets.Submitter;
@@ -140,5 +143,68 @@ class ReadCertificationFeedServiceTest {
 		when(urls.resolveByKey(List.of())).thenReturn(Map.of());
 
 		assertTrue(service.read(USER, CHALLENGE, null).items().isEmpty());
+	}
+
+	@Test
+	void detailOfMyRejectedCertificationShowsJudgeAndReason() {
+		Instant submitted = Instant.parse("2026-11-24T01:00:00Z");
+		Instant judged = Instant.parse("2026-11-24T05:00:00Z");
+		givenViewer();
+		when(store.findDetail(CHALLENGE, 1L)).thenReturn(Optional.of(new DetailRow(1L, ME, TODAY_KST, "REJECTED",
+				submitted, "k1", 8L, false, "HOST", "방장", judged, "사진이 흐려요")));
+		when(targets.findSubmitters(List.of(ME))).thenReturn(Map.of(ME, new Submitter(USER, "MEMBER", "나", null)));
+		when(urls.resolveByKey(List.of("k1"))).thenReturn(Map.of("k1", "https://signed/k1"));
+
+		CertificationDetail detail = service.readDetail(USER, CHALLENGE, 1L);
+
+		assertEquals(new CertificationDetail(1L, USER, "나", null, "MEMBER", TODAY_KST, "REJECTED", submitted,
+				"https://signed/k1", true, judged, new CertificationDetail.Judge(8L, "방장", "HOST"), "사진이 흐려요"), detail);
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = {"PENDING", "REJECTED", "FAILED"})
+	void detailOfATeammatesUnapprovedCertificationIsNotFound(String status) {
+		givenViewer();
+		when(store.findDetail(CHALLENGE, 1L)).thenReturn(Optional.of(
+				new DetailRow(1L, TEAMMATE, TODAY_KST, status, null, null, null, false, null, null, null, null)));
+
+		BusinessException exception = assertThrows(BusinessException.class, () -> service.readDetail(USER, CHALLENGE, 1L));
+
+		assertEquals(CertificationErrorCode.NOT_FOUND, exception.getErrorCode());
+		verifyNoInteractions(urls);
+	}
+
+	@Test
+	void detailOfAMissingCertificationIsNotFound() {
+		givenViewer();
+		when(store.findDetail(CHALLENGE, 1L)).thenReturn(Optional.empty());
+
+		assertEquals(CertificationErrorCode.NOT_FOUND,
+				assertThrows(BusinessException.class, () -> service.readDetail(USER, CHALLENGE, 1L)).getErrorCode());
+	}
+
+	@Test
+	void detailRejectsNonMembers() {
+		when(targets.challengeExists(CHALLENGE)).thenReturn(true);
+		when(targets.findViewer(CHALLENGE, USER)).thenReturn(Optional.empty());
+
+		assertEquals(CertificationErrorCode.FEED_NOT_MEMBER,
+				assertThrows(BusinessException.class, () -> service.readDetail(USER, CHALLENGE, 1L)).getErrorCode());
+		verifyNoInteractions(store, urls);
+	}
+
+	@Test
+	void judgeIsNullForAutoApprovalAndRoleOnlyForAdmins() {
+		assertNull(ReadCertificationFeedService.judge(
+				new DetailRow(1L, ME, TODAY_KST, "AUTO_APPROVED", null, null, null, false, null, null, Instant.EPOCH, null)));
+		assertNull(ReadCertificationFeedService.judge(
+				new DetailRow(1L, ME, TODAY_KST, "PENDING", null, null, null, true, null, null, null, null)));
+		assertEquals(new CertificationDetail.Judge(null, null, "ADMIN"), ReadCertificationFeedService.judge(
+				new DetailRow(1L, ME, TODAY_KST, "APPROVED", null, null, 9L, true, "MEMBER", "운영자", Instant.EPOCH, null)));
+	}
+
+	private void givenViewer() {
+		when(targets.challengeExists(CHALLENGE)).thenReturn(true);
+		when(targets.findViewer(CHALLENGE, USER)).thenReturn(Optional.of(new Viewer(ME, "ACTIVE")));
 	}
 }

@@ -4,6 +4,7 @@ import com.morak.common.config.OpenApiConfig;
 import com.morak.common.response.ApiResponse;
 import com.morak.feature.auth.application.dto.result.LoginUser;
 import com.morak.feature.certification.application.dto.result.MemberRecord;
+import com.morak.feature.certification.application.dto.result.MyCertificationRecord;
 import com.morak.feature.certification.application.service.ReadMemberRecordService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -15,7 +16,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RestController;
 
-/** 팀원 기록 패널. TODO(D-51): 경로·응답 필드는 프론트와 확정 전 제안값이다. */
+/** 팀원 기록 패널과 내 인증 기록. TODO(D-51, D-58): 경로·응답 필드는 프론트와 확정 전 제안값이다. */
 @RestController
 @Tag(name = "챌린지 인증", description = "챌린지 인증 제출·피드·좋아요 API")
 @SecurityRequirement(name = OpenApiConfig.BEARER_AUTH)
@@ -36,5 +37,16 @@ public class MemberRecordController {
 			@PathVariable long challengeId, @PathVariable long userId) {
 		return ResponseEntity.ok().cacheControl(CacheControl.noStore())
 				.body(ApiResponse.success(service.read(user.userId().value(), challengeId, userId)));
+	}
+
+	@GetMapping("/challenges/{challengeId}/certifications/me")
+	@Operation(summary = "내 인증 기록",
+			description = "이 챌린지의 내 인증을 시작일부터 오늘(끝난 챌린지는 마지막 의무일)까지 하루 1칸으로, 최신 날짜부터 돌려줍니다. 칸마다 상태·사진·제출 "
+					+ "시각이 있고, 오늘 아직 제출하지 않았으면 NOT_SUBMITTED, 지난 미제출은 FAILED입니다. 내 인증률, 누적 실패 수(거절·미제출)와 "
+					+ "퇴장 기준 실패 수도 함께 옵니다. 조회 권한은 피드와 같습니다. imageUrl은 300초 동안 유효한 서명 주소입니다.")
+	public ResponseEntity<ApiResponse<MyCertificationRecord>> readMine(@AuthenticationPrincipal LoginUser user,
+			@PathVariable long challengeId) {
+		return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+				.body(ApiResponse.success(service.readMine(user.userId().value(), challengeId)));
 	}
 }

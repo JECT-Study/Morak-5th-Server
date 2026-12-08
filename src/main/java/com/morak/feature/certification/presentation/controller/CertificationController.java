@@ -4,6 +4,7 @@ import com.morak.common.config.OpenApiConfig;
 import com.morak.common.exception.BusinessException;
 import com.morak.common.response.ApiResponse;
 import com.morak.feature.auth.application.dto.result.LoginUser;
+import com.morak.feature.certification.application.dto.result.CertificationDetail;
 import com.morak.feature.certification.application.dto.result.CertificationFeed;
 import com.morak.feature.certification.application.dto.result.CertificationLike;
 import com.morak.feature.certification.application.dto.result.SubmittedCertification;
@@ -101,6 +102,25 @@ public class CertificationController {
 		return ResponseEntity.ok()
 				.cacheControl(CacheControl.noStore())
 				.body(ApiResponse.success(feedService.read(user.userId().value(), challengeId, date)));
+	}
+
+	@GetMapping("/challenges/{challengeId}/certifications/{certificationId:[0-9]+}")
+	@Operation(summary = "인증 상세",
+			description = "인증 한 건의 상태·사진·제출 시각과 판정 시각·판정자·거절 사유를 돌려줍니다. 본인 인증은 모든 상태(검수 중·거절·미제출)를, "
+					+ "다른 팀원의 인증은 승인된 것만 볼 수 있습니다. 판정자는 방장·부방장이면 닉네임과 역할, 운영진이면 role=ADMIN만 옵니다. "
+					+ "정오 자동 승인은 judge가 null입니다. 조회 권한은 피드와 같습니다.")
+	@ApiResponses({
+		@io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200", description = "조회 성공"),
+		@io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "403",
+				description = "참여 확정자가 아님(CERTIFICATION_FEED_NOT_MEMBER)"),
+		@io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "404",
+				description = "챌린지 없음, 또는 볼 수 없는 인증(CERTIFICATION_NOT_FOUND)")
+	})
+	public ResponseEntity<ApiResponse<CertificationDetail>> detail(@AuthenticationPrincipal LoginUser user,
+			@PathVariable long challengeId, @PathVariable long certificationId) {
+		return ResponseEntity.ok()
+				.cacheControl(CacheControl.noStore())
+				.body(ApiResponse.success(feedService.readDetail(user.userId().value(), challengeId, certificationId)));
 	}
 
 	@PostMapping(path = "/challenges/{challengeId}/certifications", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
