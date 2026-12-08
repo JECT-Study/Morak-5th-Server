@@ -28,6 +28,8 @@ import java.util.Set;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Transactional;
 
 /**
  * 팀원 기록 패널(Figma "팀원 기록 패널"). 조회자와 대상 모두 그 챌린지의 참여 확정자여야 하고(피드와 같은 범위), 다른 팀원의 사진은 승인된
@@ -102,6 +104,8 @@ public class ReadMemberRecordService {
 	 *
 	 * <p>TODO(D-58): 경로·응답 필드·NOT_SUBMITTED 표시는 제안값이다. 면제일(O-23)은 다루지 않는다.
 	 */
+	// 조기 종료는 종료일과 참가 상태를 한 트랜잭션에서 바꾸므로, 두 값을 같은 스냅샷에서 읽는다.
+	@Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
 	public MyCertificationRecord readMine(long userId, long challengeId) {
 		Window window = targets.findWindow(challengeId)
 				.orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND));
@@ -140,7 +144,9 @@ public class ReadMemberRecordService {
 				approvedCount++;
 			}
 		}
+		// 퇴장 판정(JdbcCertificationExpelStore)처럼 오늘 날짜의 실패는 아직 세지 않는다.
 		int failCount = (int) rows.stream()
+				.filter(row -> row.certDate().isBefore(today))
 				.filter(row -> "FAILED".equals(row.status()) || "REJECTED".equals(row.status()))
 				.count();
 		return new MyCertificationRecord(window.startDate(), window.endDate(), rate(approvedCount, totalCount), failCount,

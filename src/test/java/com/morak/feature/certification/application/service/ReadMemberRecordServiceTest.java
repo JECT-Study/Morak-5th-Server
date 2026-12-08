@@ -136,6 +136,12 @@ class ReadMemberRecordServiceTest {
 		// 12/02~11/20 = 13칸, 최신순. 오늘(12/2)은 아직 제출 전이다.
 		assertEquals(13, record.days().size());
 		assertEquals(new MyCertificationRecord.Day(TODAY, "NOT_SUBMITTED", null, null, null), record.days().getFirst());
+
+		// 오늘 거절돼도 퇴장 판정처럼 실패 수에는 내일부터 들어간다.
+		store.add(100L, TODAY, "REJECTED");
+		MyCertificationRecord rejectedToday = service.readMine(VIEWER, CHALLENGE);
+		assertEquals("REJECTED", rejectedToday.days().getFirst().status());
+		assertEquals(2, rejectedToday.failCount());
 		assertEquals("PENDING", record.days().get(1).status());
 		MyCertificationRecord.Day failed = record.days().get(7);
 		assertEquals(date(11, 25), failed.certDate());

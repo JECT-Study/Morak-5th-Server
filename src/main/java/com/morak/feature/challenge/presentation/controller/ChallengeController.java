@@ -53,7 +53,6 @@ import org.springframework.web.multipart.MultipartFile;
 @RestController
 @Tag(name = "챌린지", description = "챌린지 개설·조회·일정 변경·폐기 API")
 @RequestMapping("/challenges")
-@SecurityRequirement(name = OpenApiConfig.BEARER_AUTH)
 public class ChallengeController {
 
 	private final CreateChallengeService service;
@@ -74,6 +73,7 @@ public class ChallengeController {
 
 	/** TODO(D-27): 경로와 요청·응답은 위키·API 초안에 없는 제안이다. */
 	@PostMapping("/{id}/reschedule")
+	@SecurityRequirement(name = OpenApiConfig.BEARER_AUTH)
 	@Operation(summary = "시작 보류 챌린지 기간 재설정",
 			description = "방장만 시작 보류(START_HELD) 챌린지의 시작일·종료일을 다시 정합니다. 새 시작일은 내일부터, 기간은 최소 7일이며 "
 					+ "챌린지는 모집 중(RECRUITING)으로 돌아가고 방장을 뺀 대기·참여 중 참가자에게 알림이 갑니다. "
@@ -99,6 +99,7 @@ public class ChallengeController {
 
 	/** TODO(D-26): 경로와 응답은 위키·API 초안에 없는 제안이다. */
 	@PostMapping("/{id}/discard")
+	@SecurityRequirement(name = OpenApiConfig.BEARER_AUTH)
 	@Operation(summary = "시작 보류 챌린지 폐기",
 			description = "방장만 시작 보류(START_HELD) 챌린지를 폐기합니다. 모든 참가자의 걸린 포인트가 즉시 전액 반환되고 알림이 갑니다. 이미 폐기된 챌린지를 다시 호출해도 같은 응답입니다.")
 	@ApiResponses({
@@ -150,6 +151,7 @@ public class ChallengeController {
 	}
 
 	@GetMapping("/by-code/{code}")
+	@SecurityRequirement(name = OpenApiConfig.BEARER_AUTH)
 	@Operation(summary = "초대 코드로 챌린지 상세 진입",
 			description = "초대 코드·초대 링크로 상세를 조회합니다. 합류하지 않으며, 지원은 참가 API를 따로 호출합니다."
 					+ " 응답은 챌린지 상세와 같아 participants(참여 확정자 목록)도 들어 있습니다.")
@@ -166,6 +168,7 @@ public class ChallengeController {
 	}
 
 	@PostMapping(consumes = MediaType.APPLICATION_JSON_VALUE)
+	@SecurityRequirement(name = OpenApiConfig.BEARER_AUTH)
 	@Operation(
 			summary = "챌린지 개설",
 			description = "온보딩을 완료한 사용자가 챌린지를 개설하고 방장으로 등록됩니다.",
@@ -212,6 +215,7 @@ public class ChallengeController {
 	}
 
 	@PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+	@SecurityRequirement(name = OpenApiConfig.BEARER_AUTH)
 	@Operation(summary = "대표 사진과 함께 챌린지 개설",
 			description = "challenge는 JSON, coverImage는 5MB 이하 사진 한 장입니다.",
 			requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(
