@@ -55,6 +55,10 @@ public class SecurityConfig {
 						.requestMatchers(HttpMethod.GET, "/ads/ssv").permitAll()
 						// 웹소켓 핸드셰이크에는 JWT가 없다. 인증은 STOMP CONNECT의 1회용 티켓으로 한다.
 						.requestMatchers("/ws").permitAll()
+						// 비로그인 탐색(O-7 → D-59): 공개 챌린지 목록·상세·카테고리만 연다. 비공개 상세는 서비스가 403으로 막는다.
+						// TODO(D-59): 사용자 결정, PM 확인 전.
+						.requestMatchers(HttpMethod.GET, "/challenges", "/challenges/categories", "/challenges/{id:[0-9]+}")
+								.permitAll()
 						// 위에서부터 처음 일치하는 규칙을 적용한다. 아래 API는 온보딩 전에도 로그인하면 호출할 수 있다.
 						.requestMatchers(HttpMethod.GET, "/users/me", "/users/nickname-check").authenticated()
 						.requestMatchers(HttpMethod.HEAD, "/users/me", "/users/nickname-check").authenticated()

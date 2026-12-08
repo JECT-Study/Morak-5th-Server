@@ -90,6 +90,15 @@ class ReadChallengeServiceTest {
 	}
 
 	@Test
+	void anonymousCannotReadPrivateChallenge() {
+		when(challenges.findById(10L)).thenReturn(Optional.of(challenge(ChallengeVisibility.PRIVATE, 20L)));
+
+		BusinessException error = assertThrows(BusinessException.class, () -> service.get(10L, null));
+
+		assertEquals(ChallengeErrorCode.PRIVATE_CHALLENGE_FORBIDDEN, error.getErrorCode());
+	}
+
+	@Test
 	void includesParticipantsInJoinOrderForAnonymousOnPublicChallenge() {
 		when(challenges.findById(10L)).thenReturn(Optional.of(challenge(ChallengeVisibility.PUBLIC, 20L)));
 		var host = new ChallengeMember(20L, "방장", "https://img.test/host", "HOST");

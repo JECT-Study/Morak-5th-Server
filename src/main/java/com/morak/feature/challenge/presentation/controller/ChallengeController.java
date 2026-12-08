@@ -118,7 +118,7 @@ public class ChallengeController {
 	}
 
 	@GetMapping
-	@Operation(summary = "공개 챌린지 목록", description = "모집 중인 공개 챌린지를 기본 20개, 최대 100개까지 조회합니다.")
+	@Operation(summary = "공개 챌린지 목록", description = "모집 중인 공개 챌린지를 기본 20개, 최대 100개까지 조회합니다. 로그인 없이 볼 수 있습니다.")
 	public ApiResponse<ChallengePage> list(
 			@RequestParam(required = false) ChallengeCategory category,
 			@RequestParam(required = false) String keyword,
@@ -134,13 +134,13 @@ public class ChallengeController {
 	}
 
 	@GetMapping("/categories")
-	@Operation(summary = "챌린지 카테고리")
+	@Operation(summary = "챌린지 카테고리", description = "로그인 없이 볼 수 있습니다.")
 	public ApiResponse<java.util.List<CategoryItem>> categories() {
 		return ApiResponse.success(readService.categories());
 	}
 
 	@GetMapping("/{id}")
-	@Operation(summary = "챌린지 상세", description = "비공개 챌린지는 방장, 참가자 또는 신청자만 조회할 수 있습니다."
+	@Operation(summary = "챌린지 상세", description = "공개 챌린지는 로그인 없이 볼 수 있습니다(myStatus는 null, canApply는 false). 비공개 챌린지는 방장, 참가자 또는 신청자만 조회할 수 있습니다."
 			+ " participants에 참여 확정자(승인 대기·퇴장 제외)를 합류 순(방장 먼저)으로 userId·nickname·profileImageUrl·role과 함께 돌려줍니다."
 			+ " 비공개 챌린지에서 거절·무효·폐기된 신청자에게는 빈 목록입니다.")
 	public ResponseEntity<ApiResponse<ChallengeView>> get(@PathVariable long id,
