@@ -29,6 +29,7 @@ import io.swagger.v3.oas.annotations.media.ExampleObject;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import java.io.IOException;
 import java.util.List;
@@ -50,6 +51,7 @@ import org.springframework.web.method.annotation.MethodArgumentTypeMismatchExcep
 import org.springframework.web.multipart.MultipartFile;
 
 @RestController
+@Tag(name = "챌린지", description = "챌린지 개설·조회·일정 변경·폐기 API")
 @RequestMapping("/challenges")
 @SecurityRequirement(name = OpenApiConfig.BEARER_AUTH)
 public class ChallengeController {

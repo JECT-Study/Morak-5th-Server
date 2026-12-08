@@ -12,6 +12,7 @@ import com.morak.feature.certification.presentation.dto.request.RejectCertificat
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import java.time.LocalDate;
 import java.util.List;
 import org.springframework.format.annotation.DateTimeFormat;
@@ -28,6 +29,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 /** 운영진 인증 검수(위키 §4.10). {@code /admin/**}은 SecurityConfig에서 ADMIN만 허용한다. */
 @RestController
+@Tag(name = "운영진 인증 검수", description = "운영진 전용 인증 검수 목록·상세·승인·거절 API")
 @RequestMapping("/admin/certification-reviews")
 @SecurityRequirement(name = OpenApiConfig.BEARER_AUTH)
 public class AdminCertificationReviewController {
