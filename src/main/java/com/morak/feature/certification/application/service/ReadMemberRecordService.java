@@ -28,8 +28,9 @@ import java.util.Set;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Isolation;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * 팀원 기록 패널(Figma "팀원 기록 패널"). 조회자와 대상 모두 그 챌린지의 참여 확정자여야 하고(피드와 같은 범위), 다른 팀원의 사진은 승인된
@@ -48,13 +49,18 @@ public class ReadMemberRecordService {
 	private final CertificationMemberRecordTargets targets;
 	private final CertificationMemberRecordStore store;
 	private final CertificationImageUrls imageUrls;
+	private final TransactionTemplate snapshot;
 	private final Clock clock;
 
 	public ReadMemberRecordService(CertificationMemberRecordTargets targets, CertificationMemberRecordStore store,
-			CertificationImageUrls imageUrls, Clock clock) {
+			CertificationImageUrls imageUrls, PlatformTransactionManager transactionManager, Clock clock) {
 		this.targets = targets;
 		this.store = store;
 		this.imageUrls = imageUrls;
+		// 조기 종료는 종료일과 참가 상태를 한 트랜잭션에서 바꾸므로, 두 값을 같은 스냅샷에서 읽는다.
+		this.snapshot = new TransactionTemplate(transactionManager);
+		this.snapshot.setReadOnly(true);
+		this.snapshot.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
 		this.clock = clock;
 	}
 
@@ -104,18 +110,22 @@ public class ReadMemberRecordService {
 	 *
 	 * <p>TODO(D-58): 경로·응답 필드·NOT_SUBMITTED 표시는 제안값이다. 면제일(O-23)은 다루지 않는다.
 	 */
-	// 조기 종료는 종료일과 참가 상태를 한 트랜잭션에서 바꾸므로, 두 값을 같은 스냅샷에서 읽는다.
-	@Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
 	public MyCertificationRecord readMine(long userId, long challengeId) {
-		Window window = targets.findWindow(challengeId)
-				.orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND));
-		Member me = viewer(challengeId, userId);
+		// 사진 서명(외부 호출)은 DB 커넥션을 잡지 않도록 트랜잭션 밖에서 한다.
+		Mine mine = snapshot.execute(status -> {
+			Window found = targets.findWindow(challengeId)
+					.orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND));
+			Member member = viewer(challengeId, userId);
+			return new Mine(found, member, store.findByParticipation(member.participationId()));
+		});
+		Window window = mine.window();
+		Member me = mine.me();
+		List<Row> rows = mine.rows();
 		LocalDate today = LocalDate.now(clock.withZone(KST));
 		// 조기 종료일은 인증 의무가 없다(위키 §4.4 조기 종료).
 		LocalDate lastDay = "EARLY_ENDED".equals(me.status()) ? window.endDate().minusDays(1)
 				: min(window.endDate(), today);
 
-		List<Row> rows = store.findByParticipation(me.participationId());
 		Map<LocalDate, Row> byDate = new HashMap<>();
 		rows.forEach(row -> byDate.put(row.certDate(), row));
 		Map<String, String> urls = imageUrls.resolveByKey(rows.stream()
@@ -152,6 +162,8 @@ public class ReadMemberRecordService {
 		return new MyCertificationRecord(window.startDate(), window.endDate(), rate(approvedCount, totalCount), failCount,
 				ExpelThreshold.of(window.startDate(), window.endDate()), days);
 	}
+
+	private record Mine(Window window, Member me, List<Row> rows) {}
 
 	private Member viewer(long challengeId, long userId) {
 		return targets.findMember(challengeId, userId)

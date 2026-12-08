@@ -1,6 +1,7 @@
 package com.morak.feature.certification.application.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
@@ -23,6 +24,10 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.TransactionStatus;
+import org.springframework.transaction.support.SimpleTransactionStatus;
 
 /** 2026-12-02(수) 12:00 KST 기준. 챌린지는 11/20~12/14라 의무일은 11/20~12/01(12일)이다. */
 class ReadMemberRecordServiceTest {
@@ -35,12 +40,15 @@ class ReadMemberRecordServiceTest {
 
 	private final FakeTargets targets = new FakeTargets();
 	private final FakeStore store = new FakeStore();
+	private final FakeTransactions transactions = new FakeTransactions();
 	private final ReadMemberRecordService service = new ReadMemberRecordService(
 			targets, store, keys -> {
+				// 사진 서명은 외부 호출이라 DB 트랜잭션 밖에서 해야 한다.
+				assertFalse(transactions.open, "서명은 트랜잭션 밖에서 해야 한다");
 				Map<String, String> urls = new HashMap<>();
 				keys.forEach(key -> urls.put(key, "https://img/" + key));
 				return urls;
-			}, Clock.fixed(Instant.parse("2026-12-02T03:00:00Z"), ZoneOffset.UTC));
+			}, transactions, Clock.fixed(Instant.parse("2026-12-02T03:00:00Z"), ZoneOffset.UTC));
 
 	@Test
 	void summarizesRateStreakWeekAndRecentPhotos() {
@@ -242,5 +250,26 @@ class ReadMemberRecordServiceTest {
 				Set.of(date(12, 1), date(11, 30)), Set.of()));
 		assertEquals(1, ReadMemberRecordService.currentStreak(window, TODAY,
 				Set.of(date(12, 1), date(11, 29)), Set.of()));
+	}
+
+	private static class FakeTransactions implements PlatformTransactionManager {
+
+		boolean open;
+
+		@Override
+		public TransactionStatus getTransaction(TransactionDefinition definition) {
+			open = true;
+			return new SimpleTransactionStatus();
+		}
+
+		@Override
+		public void commit(TransactionStatus status) {
+			open = false;
+		}
+
+		@Override
+		public void rollback(TransactionStatus status) {
+			open = false;
+		}
 	}
 }
