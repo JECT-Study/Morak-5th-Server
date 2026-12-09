@@ -37,7 +37,8 @@ public class MyChallengeController {
 	@GetMapping("/participations")
 	@Operation(summary = "내 챌린지 목록",
 			description = "status=HOME(기본)은 참여 중인 챌린지 전체, ARCHIVE는 퇴장·완주·조기 종료·폐기된 챌린지를 커서로 기본 20개, 최대 100개까지"
-					+ " 조회합니다. 팀 달성률은 어제까지의 인증 의무가 없으면 null, 오늘 인증 현황은 오늘 인증하는 날이 아니면 null입니다.")
+					+ " 조회합니다. PENDING은 내가 신청해 방장의 승인을 기다리는 챌린지를 최근 신청 순으로 전부 돌려줍니다(페이지 없음)."
+						+ " 팀 달성률은 어제까지의 인증 의무가 없으면 null, 오늘 인증 현황은 오늘 인증하는 날이 아니면 null입니다.")
 	public ResponseEntity<ApiResponse<MyChallengePage>> list(@AuthenticationPrincipal LoginUser user,
 			@RequestParam(defaultValue = "HOME") MyChallengeFilter status,
 			@RequestParam(required = false) Long cursor,

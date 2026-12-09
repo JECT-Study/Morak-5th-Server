@@ -72,6 +72,36 @@ class ReadMyChallengesServiceTest {
 	}
 
 	@Test
+	void pendingShowsMyPendingApplicationsInRecruitingChallengesOnly() {
+		when(participations.findMine(1L, Set.of("PENDING"))).thenReturn(List.of(
+				pendingRow(11, 101), pendingRow(12, 102), pendingRow(13, 103), pendingRow(14, 104)));
+		when(challenges.findByIds(anyList())).thenReturn(List.of(
+				challenge(101, ChallengeStatus.RECRUITING),
+				challenge(102, ChallengeStatus.START_HELD),
+				challenge(103, ChallengeStatus.IN_PROGRESS)));
+		when(certifications.findStats(anyCollection(), any())).thenReturn(Map.of());
+		when(coverImages.urls(anyList())).thenReturn(Map.of());
+
+		var page = service.list(1L, MyChallengeFilter.PENDING, null, 20);
+
+		// 이미 시작한 챌린지(103)와 삭제된 챌린지(104)는 대기 목록에 없다. 순서는 조회 순서(최근 신청 순)를 따른다.
+		assertEquals(List.of(11L, 12L), page.items().stream().map(MyChallengeItem::participationId).toList());
+		assertEquals("PENDING", page.items().getFirst().myStatus());
+		assertNull(page.nextCursor());
+		assertFalse(page.hasNext());
+	}
+
+	@Test
+	void pendingIsEmptyWithoutApplications() {
+		when(participations.findMine(1L, Set.of("PENDING"))).thenReturn(List.of());
+
+		var page = service.list(1L, MyChallengeFilter.PENDING, null, 20);
+
+		assertTrue(page.items().isEmpty());
+		assertFalse(page.hasNext());
+	}
+
+	@Test
 	void certificationFieldsAreNullUntilStatsAreAvailable() {
 		when(participations.findMine(1L, Set.of("ACTIVE"))).thenReturn(List.of(row(11, 101)));
 		when(challenges.findByIds(anyList())).thenReturn(List.of(challenge(101, ChallengeStatus.IN_PROGRESS)));
@@ -207,6 +237,10 @@ class ReadMyChallengesServiceTest {
 
 	private static MyParticipationRow row(long participationId, long challengeId) {
 		return new MyParticipationRow(participationId, challengeId, "MEMBER", "ACTIVE");
+	}
+
+	private static MyParticipationRow pendingRow(long participationId, long challengeId) {
+		return new MyParticipationRow(participationId, challengeId, "MEMBER", "PENDING");
 	}
 
 	private static ChallengeDetail challenge(long id, ChallengeStatus status) {

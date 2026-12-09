@@ -46,6 +46,11 @@ public class ReadMyChallengesService {
 			ChallengeStatus.RECRUITING, ChallengeStatus.START_HELD, ChallengeStatus.IN_PROGRESS, ChallengeStatus.FINALIZING);
 	private static final Set<String> ARCHIVE_PARTICIPATION_STATUSES = Set.of("EXPELLED", "COMPLETED", "EARLY_ENDED", "DISCARDED");
 
+	// 시작(IN_PROGRESS)하면 남은 PENDING은 모두 거절되므로(위키 §4.2) 모집·시작 보류 챌린지의 신청만 대기로 본다.
+	private static final Set<String> PENDING_PARTICIPATION_STATUSES = Set.of("PENDING");
+	private static final Set<ChallengeStatus> PENDING_CHALLENGE_STATUSES =
+			EnumSet.of(ChallengeStatus.RECRUITING, ChallengeStatus.START_HELD);
+
 	private final ChallengeParticipationReader participations;
 	private final ChallengeReadQuery challenges;
 	private final ChallengeCertificationReader certifications;
@@ -62,7 +67,16 @@ public class ReadMyChallengesService {
 	}
 
 	public MyChallengePage list(long userId, MyChallengeFilter filter, Long cursor, int size) {
-		return filter == MyChallengeFilter.ARCHIVE ? archive(userId, cursor, size) : home(userId);
+		return switch (filter) {
+			case ARCHIVE -> archive(userId, cursor, size);
+			case PENDING -> pending(userId);
+			case HOME -> home(userId);
+		};
+	}
+
+	private MyChallengePage pending(long userId) {
+		List<MyParticipationRow> rows = participations.findMine(userId, PENDING_PARTICIPATION_STATUSES);
+		return new MyChallengePage(toItems(rows, PENDING_CHALLENGE_STATUSES), null, false);
 	}
 
 	private MyChallengePage home(long userId) {
