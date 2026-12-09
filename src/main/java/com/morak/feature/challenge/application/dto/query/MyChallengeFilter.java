@@ -11,5 +11,11 @@ public enum MyChallengeFilter {
 	HOME,
 
 	/** 퇴장·완주·조기 종료·폐기(EXPELLED, COMPLETED, EARLY_ENDED, DISCARDED)된 참가. 커서 페이지. */
-	ARCHIVE
+	ARCHIVE,
+
+	/**
+	 * 내가 낸 승인 대기 신청(PENDING)이고 챌린지가 모집·시작 보류(RECRUITING, START_HELD)인 것. 최근 신청 순, 페이지 없음.
+	 * 동시 참여 한도로 무효가 된 신청(INVALIDATED)은 본인 목록에도 보이지 않는다(위키 §4.3).
+	 */
+	PENDING
 }

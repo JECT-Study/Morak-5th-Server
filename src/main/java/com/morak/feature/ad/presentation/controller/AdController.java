@@ -3,8 +3,10 @@ package com.morak.feature.ad.presentation.controller;
 import com.morak.common.config.OpenApiConfig;
 import com.morak.common.response.ApiResponse;
 import com.morak.feature.ad.application.service.ClaimAdRewardService;
+import com.morak.feature.ad.application.service.ReadAdRemainingService;
 import com.morak.feature.ad.application.service.StartAdRewardService;
 import com.morak.feature.ad.presentation.dto.request.AdRewardRequest;
+import com.morak.feature.ad.presentation.dto.response.AdRemainingResponse;
 import com.morak.feature.ad.presentation.dto.response.AdRewardResponse;
 import com.morak.feature.ad.presentation.dto.response.AdRewardSessionResponse;
 import com.morak.feature.auth.application.dto.result.LoginUser;
@@ -12,7 +14,10 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import org.springframework.http.CacheControl;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -26,10 +31,22 @@ public class AdController {
 
 	private final StartAdRewardService startService;
 	private final ClaimAdRewardService claimService;
+	private final ReadAdRemainingService remainingService;
 
-	public AdController(StartAdRewardService startService, ClaimAdRewardService claimService) {
+	public AdController(StartAdRewardService startService, ClaimAdRewardService claimService,
+			ReadAdRemainingService remainingService) {
 		this.startService = startService;
 		this.claimService = claimService;
+		this.remainingService = remainingService;
+	}
+
+	@GetMapping("/remaining")
+	@Operation(summary = "광고 남은 횟수 조회",
+			description = "오늘(KST) 광고 보상을 더 받을 수 있는 횟수와 하루 최대 횟수를 돌려줍니다. "
+					+ "조회만 하며 시청 토큰을 발급하거나 횟수를 차감하지 않습니다. 앱·웹 구분 없이 합산합니다.")
+	public ResponseEntity<ApiResponse<AdRemainingResponse>> remaining(@AuthenticationPrincipal LoginUser loginUser) {
+		return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+				.body(ApiResponse.success(AdRemainingResponse.from(remainingService.read(loginUser.userId().value()))));
 	}
 
 	@PostMapping("/reward-sessions")
