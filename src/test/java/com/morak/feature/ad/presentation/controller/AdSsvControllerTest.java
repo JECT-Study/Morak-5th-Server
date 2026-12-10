@@ -13,6 +13,7 @@ import com.morak.common.config.SecurityConfig;
 import com.morak.common.exception.BusinessException;
 import com.morak.feature.ad.application.service.ClaimAdRewardBySsvService;
 import com.morak.feature.ad.application.service.ClaimAdRewardService;
+import com.morak.feature.ad.application.service.ReadAdRemainingService;
 import com.morak.feature.ad.application.service.StartAdRewardService;
 import com.morak.feature.ad.domain.exception.AdErrorCode;
 import com.morak.feature.auth.application.service.AuthenticateUserService;
@@ -35,6 +36,7 @@ class AdSsvControllerTest {
 	@MockitoBean private ClaimAdRewardBySsvService ssv;
 	@MockitoBean private ClaimAdRewardService claim;
 	@MockitoBean private StartAdRewardService start;
+	@MockitoBean private ReadAdRemainingService remaining;
 	@MockitoBean private AuthenticateUserService users;
 	@MockitoBean private org.springframework.data.jpa.mapping.JpaMetamodelMappingContext jpaMappingContext;
 
