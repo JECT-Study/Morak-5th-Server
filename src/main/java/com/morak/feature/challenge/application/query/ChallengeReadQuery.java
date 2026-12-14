@@ -20,6 +20,9 @@ public interface ChallengeReadQuery {
 
 	Optional<ChallengeDetail> findByInviteCode(String inviteCode);
 
+	/** 진행 중이거나 결과 확정 대기인 챌린지를 최근 개설 순으로 전부 돌려준다. 운영진 화면용이다(D-60). */
+	List<ChallengeDetail> findRunning();
+
 	record ChallengeSummary(long id, String title, String description, ChallengeCategory category,
 			LocalDate startDate, LocalDate endDate,
 			int capacity, int currentCount, int pointAmount, String coverImageKey) {}

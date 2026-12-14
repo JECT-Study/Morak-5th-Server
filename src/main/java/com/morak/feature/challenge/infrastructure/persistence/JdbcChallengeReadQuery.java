@@ -76,6 +76,14 @@ public class JdbcChallengeReadQuery implements ChallengeReadQuery {
 				.list();
 	}
 
+	@Override
+	public List<ChallengeDetail> findRunning() {
+		return jdbc.sql("SELECT " + DETAIL_COLUMNS + " FROM morak.challenge WHERE status IN ('IN_PROGRESS', 'FINALIZING')"
+						+ " AND deleted_at IS NULL ORDER BY id DESC")
+				.query((rs, rowNum) -> toDetail(rs))
+				.list();
+	}
+
 	private static final String DETAIL_COLUMNS = """
 			id, owner_user_id, title, description, visibility, category, purpose, common_mission, verification_rules,
 				expectations, status, start_date, end_date, capacity, current_count, point_amount, cover_image_key""";
