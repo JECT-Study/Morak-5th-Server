@@ -45,32 +45,64 @@ class AdminChallengeIntegrationTest {
 
 	@BeforeEach
 	void clear() {
+		jdbc.sql("DELETE FROM morak.certification").update();
 		jdbc.sql("DELETE FROM morak.participation_result").update();
 		jdbc.sql("DELETE FROM morak.participation").update();
 		jdbc.sql("DELETE FROM morak.challenge").update();
 	}
 
 	@Test
-	void inProgressChallengeEndsTodayAndKeepsStartDate() {
-		long challenge = challenge("IN_PROGRESS", today.minusDays(3), today.plusDays(20), "ACTIVE");
+	void fastForwardKeepsLengthShiftsRecordsAndFillsSkippedDays() {
+		// 30일 챌린지의 4일째. 26일을 앞당겨 30일째로 만든다.
+		LocalDate start = today.minusDays(3);
+		long challenge = challenge("IN_PROGRESS", start, today.plusDays(26), "ACTIVE");
+		long host = participationId(challenge, 1L);
+		long expelled = expelledMember(challenge, 2L, today.minusDays(1));
+		certification(challenge, host, start, "APPROVED");
+		certification(challenge, host, start.plusDays(1), "FAILED");
+		certification(challenge, host, start.plusDays(2), "APPROVED");
+		certification(challenge, host, today, "PENDING");
+		certification(challenge, expelled, start, "APPROVED");
 
+		assertEquals(-26, service.list().getFirst().shiftDays());
 		service.moveToLastDay(ADMIN, challenge);
 		service.moveToLastDay(ADMIN, challenge);
 
-		assertState(challenge, "IN_PROGRESS", today.minusDays(3), today);
+		LocalDate newStart = today.minusDays(29);
+		assertState(challenge, "IN_PROGRESS", newStart, today);
+		// 시작일부터 어제까지 29일이 모두 채워지고 오늘은 비어 있다. 실제 실패와 판정 대기는 옮겨지기만 한다.
+		assertEquals(29, count("participation_id = " + host));
+		assertEquals("APPROVED", statusOn(host, newStart));
+		assertEquals("FAILED", statusOn(host, newStart.plusDays(1)));
+		assertEquals("PENDING", statusOn(host, newStart.plusDays(3)));
+		assertEquals("AUTO_APPROVED", statusOn(host, today.minusDays(1)));
+		assertEquals(25, count("participation_id = " + host + " AND status = 'AUTO_APPROVED'"));
+		assertEquals(0, count("cert_date >= DATE '" + today + "'"));
+		// 퇴장자는 채우지 않고 퇴장 날짜와 기존 인증만 옮긴다.
+		assertEquals(1, count("participation_id = " + expelled));
+		assertEquals(today.minusDays(27), jdbc.sql("SELECT ended_at::date FROM morak.participation WHERE id = :id")
+				.param("id", expelled).query(LocalDate.class).single());
 	}
 
 	@Test
-	void finalizingChallengeReturnsToInProgressAndReportsMissedDays() {
-		long challenge = challenge("FINALIZING", today.minusDays(10), today.minusDays(3), "ACTIVE");
+	void endedPeriodMovesForwardAndReopensToday() {
+		// 3일 전에 끝난 10일 챌린지. 마지막 날은 미제출이었다.
+		LocalDate start = today.minusDays(12);
+		long challenge = challenge("FINALIZING", start, today.minusDays(3), "ACTIVE");
+		long host = participationId(challenge, 1L);
+		for (int day = 0; day < 9; day++) {
+			certification(challenge, host, start.plusDays(day), "APPROVED");
+		}
+		certification(challenge, host, today.minusDays(3), "FAILED");
 
 		AdminChallengeItem item = service.list().getFirst();
 		assertEquals(true, item.movable());
-		assertEquals(2, item.missedDays());
-
+		assertEquals(3, item.shiftDays());
 		service.moveToLastDay(ADMIN, challenge);
 
-		assertState(challenge, "IN_PROGRESS", today.minusDays(10), today);
+		assertState(challenge, "IN_PROGRESS", today.minusDays(9), today);
+		assertEquals(9, count("participation_id = " + host));
+		assertEquals(9, count("participation_id = " + host + " AND status = 'APPROVED'"));
 	}
 
 	@Test
@@ -119,6 +151,47 @@ class AdminChallengeIntegrationTest {
 				.param("status", participationStatus)
 				.update();
 		return challenge;
+	}
+
+	private long participationId(long challenge, long userId) {
+		return jdbc.sql("SELECT id FROM morak.participation WHERE challenge_id = :c AND user_id = :u")
+				.param("c", challenge).param("u", userId).query(Long.class).single();
+	}
+
+	private long expelledMember(long challenge, long userId, LocalDate endedOn) {
+		return jdbc.sql("""
+				INSERT INTO morak.participation (challenge_id, user_id, role, status, point_status, deposit_amount,
+												applied_at, joined_at, ended_at)
+				VALUES (:challenge, :user, 'MEMBER', 'EXPELLED', 'NONE', 0, now(), now(), :ended::date + time '03:00')
+				RETURNING id
+				""")
+				.param("challenge", challenge)
+				.param("user", userId)
+				.param("ended", endedOn)
+				.query(Long.class)
+				.single();
+	}
+
+	private void certification(long challenge, long participation, LocalDate date, String status) {
+		jdbc.sql("""
+				INSERT INTO morak.certification (challenge_id, participation_id, cert_date, status, submitted_at, updated_at)
+				VALUES (:challenge, :participation, :date, :status,
+						CASE WHEN :status = 'FAILED' THEN NULL ELSE now() END, now())
+				""")
+				.param("challenge", challenge)
+				.param("participation", participation)
+				.param("date", date)
+				.param("status", status)
+				.update();
+	}
+
+	private long count(String where) {
+		return jdbc.sql("SELECT count(*) FROM morak.certification WHERE " + where).query(Long.class).single();
+	}
+
+	private String statusOn(long participation, LocalDate date) {
+		return jdbc.sql("SELECT status FROM morak.certification WHERE participation_id = :p AND cert_date = :d")
+				.param("p", participation).param("d", date).query(String.class).single();
 	}
 
 	private void assertState(long challenge, String status, LocalDate start, LocalDate end) {

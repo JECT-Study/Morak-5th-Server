@@ -34,6 +34,9 @@ public interface ChallengeParticipation {
 	 */
 	int rejectPendingOnStart(long challengeId, String challengeTitle, Set<Long> lockedUserIds);
 
+	/** 챌린지 기간을 옮길 때(D-60) 퇴장자의 퇴장 시각을 같이 옮긴다. 챌린지를 잠근 뒤에 부른다. */
+	void shiftExpelledDates(long challengeId, int days);
+
 	record DiscardedParticipant(long participationId, long userId, boolean host, int refundedPoint) {}
 
 	record InvalidatedApplication(long id, long challengeId, long hostUserId) {}

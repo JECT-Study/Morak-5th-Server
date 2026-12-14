@@ -25,7 +25,7 @@ public interface ChallengeParticipationReader {
 	/** 주어진 시각 전에 합류한 인원(방장 포함, 승인 대기 제외). 시작 처리에서 추가 모집 마감까지 최소 인원을 채웠는지 볼 때 쓴다. */
 	int countJoinedBefore(long challengeId, Instant before);
 
-	/** 조기 종료로 남은 사람(EARLY_ENDED)이 있는지. 조기 종료한 챌린지는 마지막 날로 되돌릴 수 없다(D-60). */
+	/** 조기 종료로 남은 사람(EARLY_ENDED)이 있는지. 조기 종료한 챌린지는 마지막 날로 옮길 수 없다(D-60). */
 	boolean hasEarlyEnded(long challengeId);
 
 	record WaitingParticipant(long participationId, long userId) {}

@@ -26,6 +26,11 @@ class ChallengeParticipationAdapter implements ChallengeParticipation {
 	}
 
 	@Override
+	public void shiftExpelledDates(long challengeId, int days) {
+		participationCommand.shiftExpelledDates(challengeId, days);
+	}
+
+	@Override
 	public Optional<List<InvalidatedApplication>> invalidatePendingWithoutPoints(long userId) {
 		return participationCommand.invalidatePendingWithoutPoints(userId)
 				.map(applications -> applications.stream()

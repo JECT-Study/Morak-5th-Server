@@ -59,6 +59,9 @@ public interface ParticipationCommand {
 	 */
 	List<Long> completeActive(long challengeId, Instant now);
 
+	/** 챌린지 기간을 옮길 때(D-60) 퇴장자의 퇴장 시각을 같은 만큼 옮긴다. 챌린지를 잠근 뒤에 호출한다. */
+	void shiftExpelledDates(long challengeId, int days);
+
 	/**
 	 * 퇴장 결과.
 	 *

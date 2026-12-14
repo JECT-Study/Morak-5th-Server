@@ -6,6 +6,7 @@ import jakarta.persistence.LockModeType;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
@@ -93,4 +94,11 @@ interface JpaParticipationRepository extends JpaRepository<Participation, Long> 
 			order by p.id
 			""")
 	List<Participation> findPointHeldByChallengeForUpdate(long challengeId);
+
+	@Modifying(flushAutomatically = true)
+	@Query(value = """
+			UPDATE morak.participation SET ended_at = ended_at + make_interval(days => CAST(:days AS integer))
+			WHERE challenge_id = :challengeId AND status = 'EXPELLED'
+			""", nativeQuery = true)
+	void shiftExpelledEndedAt(long challengeId, int days);
 }

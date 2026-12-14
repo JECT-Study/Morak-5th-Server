@@ -111,6 +111,11 @@ class ParticipationRepositoryAdapter implements ParticipationRepository {
 	}
 
 	@Override
+	public void shiftExpelledEndedAt(long challengeId, int days) {
+		repository.shiftExpelledEndedAt(challengeId, days);
+	}
+
+	@Override
 	public List<Participation> findPointHeldByChallengeForUpdate(long challengeId) {
 		return refreshed(repository.findPointHeldByChallengeForUpdate(challengeId));
 	}
