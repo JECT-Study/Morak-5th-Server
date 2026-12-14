@@ -59,6 +59,11 @@ class ChallengeParticipationReaderAdapter implements ChallengeParticipationReade
 				.count();
 	}
 
+	@Override
+	public boolean hasEarlyEnded(long challengeId) {
+		return !participationQuery.findParticipants(challengeId, Set.of("EARLY_ENDED")).isEmpty();
+	}
+
 	private MyParticipationRow toRow(MyParticipation participation) {
 		return new MyParticipationRow(participation.participationId(), participation.challengeId(), participation.role(),
 				participation.status());

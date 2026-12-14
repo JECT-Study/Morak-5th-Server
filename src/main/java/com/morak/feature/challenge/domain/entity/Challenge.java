@@ -252,6 +252,20 @@ public class Challenge extends BaseEntity {
 		this.status = ChallengeStatus.ENDED;
 	}
 
+	/**
+	 * 운영진이 챌린지를 마지막 날로 되돌린다(D-60): 종료일을 오늘로 바꾸고 진행 중(IN_PROGRESS)으로 둔다. 시작일은 그대로다
+	 * (앞당기면 지난 날짜가 모두 미제출 실패가 된다). 진행 중이거나 결과 확정 대기(FINALIZING)에서만 가능하다. 조기 종료 여부는
+	 * 참가 도메인 상태라 호출한 쪽이 먼저 확인한다.
+	 */
+	public void moveToLastDay(LocalDate today) {
+		if (status != ChallengeStatus.IN_PROGRESS && status != ChallengeStatus.FINALIZING) {
+			log.warn("챌린지 마지막 날 되돌리기 거절: challengeId={}, status={}", id, status);
+			throw new BusinessException(ChallengeErrorCode.NOT_MOVABLE_TO_LAST_DAY);
+		}
+		this.endDate = today;
+		this.status = ChallengeStatus.IN_PROGRESS;
+	}
+
 	/** 방장이 바뀐다(방장·부방장 승계). 참가자의 역할 변경은 참가 도메인이 한다. */
 	public void changeOwner(long newOwnerUserId) {
 		this.ownerUserId = newOwnerUserId;
