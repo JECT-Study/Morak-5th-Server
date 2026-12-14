@@ -16,6 +16,11 @@ class ChallengeCertificationTimelineAdapter implements ChallengeCertificationTim
 	}
 
 	@Override
+	public boolean hasPending(long challengeId) {
+		return command.hasPending(challengeId);
+	}
+
+	@Override
 	public void move(long challengeId, int shiftDays, LocalDate startDate, LocalDate today) {
 		command.moveTimeline(challengeId, shiftDays, startDate, today);
 	}

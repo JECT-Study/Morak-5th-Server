@@ -271,6 +271,23 @@ public class Challenge extends BaseEntity {
 		return shiftDays;
 	}
 
+	/**
+	 * 운영진이 챌린지를 끝내기 전에 마지막 날을 지난 것으로 만든다(D-60). 오늘이 마지막 날이면 기간을 하루 앞당겨 종료일을 어제로
+	 * 두고, 이미 지났으면 날짜를 그대로 둔다. 상태는 바꾸지 않는다(확정·정산이 바꾼다).
+	 *
+	 * @return 옮긴 일수(-1 또는 0)
+	 */
+	public int passLastDay(LocalDate today) {
+		if ((status != ChallengeStatus.IN_PROGRESS && status != ChallengeStatus.FINALIZING) || endDate.isAfter(today)) {
+			log.warn("챌린지 끝내기 거절: challengeId={}, status={}, endDate={}", id, status, endDate);
+			throw new BusinessException(ChallengeErrorCode.NOT_FINISHABLE);
+		}
+		int shiftDays = endDate.isEqual(today) ? -1 : 0;
+		this.startDate = startDate.plusDays(shiftDays);
+		this.endDate = endDate.plusDays(shiftDays);
+		return shiftDays;
+	}
+
 	/** 방장이 바뀐다(방장·부방장 승계). 참가자의 역할 변경은 참가 도메인이 한다. */
 	public void changeOwner(long newOwnerUserId) {
 		this.ownerUserId = newOwnerUserId;

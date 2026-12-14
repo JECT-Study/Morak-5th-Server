@@ -29,6 +29,11 @@ class MoveCertificationTimelineService implements CertificationTimelineCommand {
 	}
 
 	@Override
+	public boolean hasPending(long challengeId) {
+		return store.hasPending(challengeId);
+	}
+
+	@Override
 	@Transactional(propagation = Propagation.MANDATORY)
 	public void moveTimeline(long challengeId, int shiftDays, LocalDate startDate, LocalDate today) {
 		Instant now = clock.instant();

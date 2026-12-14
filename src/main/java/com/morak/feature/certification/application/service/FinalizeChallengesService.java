@@ -1,5 +1,6 @@
 package com.morak.feature.certification.application.service;
 
+import com.morak.feature.certification.application.command.ChallengeFinalizeCommand;
 import com.morak.feature.certification.application.dto.event.ChallengeFinalizedEvent;
 import com.morak.feature.certification.application.port.out.CertificationFinalizeStore;
 import com.morak.feature.certification.application.port.out.CertificationFinalizeStore.Member;
@@ -47,7 +48,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  * 대기가 남으면 다음 날 다시 본다.
  */
 @Service
-public class FinalizeChallengesService {
+public class FinalizeChallengesService implements ChallengeFinalizeCommand {
 
 	private static final Logger log = LoggerFactory.getLogger(FinalizeChallengesService.class);
 	private static final ZoneId KST = ZoneId.of("Asia/Seoul");
@@ -102,6 +103,18 @@ public class FinalizeChallengesService {
 			return Boolean.TRUE.equals(transaction.execute(status -> finalizeOne(challengeId, today, now)));
 		} catch (RuntimeException exception) {
 			log.error("검수 후 결과 확정·정산 실패: challengeId={}", challengeId, exception);
+			return false;
+		}
+	}
+
+	@Override
+	public boolean finalizeNow(long challengeId) {
+		Instant now = clock.instant();
+		LocalDate today = LocalDate.ofInstant(now, KST);
+		try {
+			return Boolean.TRUE.equals(transaction.execute(status -> finalizeOne(challengeId, today, now)));
+		} catch (RuntimeException exception) {
+			log.error("운영진 요청 결과 확정·정산 실패: challengeId={}", challengeId, exception);
 			return false;
 		}
 	}
