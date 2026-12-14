@@ -22,6 +22,15 @@ class JdbcCertificationTimelineStore implements CertificationTimelineStore {
 	}
 
 	@Override
+	public boolean hasPending(long challengeId) {
+		return jdbc.sql("SELECT EXISTS (SELECT 1 FROM morak.certification"
+				+ " WHERE challenge_id = :challengeId AND status = 'PENDING')")
+				.param("challengeId", challengeId)
+				.query(Boolean.class)
+				.single();
+	}
+
+	@Override
 	public void shift(long challengeId, int days, Instant now) {
 		jdbc.sql("UPDATE morak.certification SET cert_date = cert_date + CAST(:parking AS integer)"
 				+ " WHERE challenge_id = :challengeId")

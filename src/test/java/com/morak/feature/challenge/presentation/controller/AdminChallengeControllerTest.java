@@ -50,7 +50,7 @@ class AdminChallengeControllerTest {
 	}
 
 	@ParameterizedTest
-	@CsvSource({"GET, /admin/challenges", "POST, /admin/challenges/5/last-day"})
+	@CsvSource({"GET, /admin/challenges", "POST, /admin/challenges/5/last-day", "POST, /admin/challenges/5/finish"})
 	void onlyOnboardedAdminsPass(String method, String path) throws Exception {
 		var request = MockMvcRequestBuilders.request(HttpMethod.valueOf(method), path);
 		mvc.perform(request).andExpect(status().isUnauthorized());

@@ -3,8 +3,10 @@ package com.morak.feature.challenge.application.service;
 import com.morak.common.exception.BusinessException;
 import com.morak.common.exception.CommonErrorCode;
 import com.morak.feature.challenge.application.dto.result.AdminChallengeItem;
+import com.morak.feature.challenge.application.dto.result.FinishedChallenge;
 import com.morak.feature.challenge.application.dto.result.MovedToLastDay;
 import com.morak.feature.challenge.application.port.out.ChallengeCertificationTimeline;
+import com.morak.feature.challenge.application.port.out.ChallengeFinalization;
 import com.morak.feature.challenge.application.port.out.ChallengeParticipation;
 import com.morak.feature.challenge.application.port.out.ChallengeParticipationReader;
 import com.morak.feature.challenge.application.query.ChallengeReadQuery;
@@ -21,7 +23,9 @@ import java.util.List;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * 운영진의 챌린지 마지막 날 이동(D-60). 설정한 기간은 유지하고 오늘이 마지막 날이 되게 인증·퇴장 기록까지 옮긴다. 마지막 날 인증·검수·결과 확정을 확인하기 위한 운영 도구다. 정산이 끝난(ENDED) 챌린지는
@@ -41,16 +45,21 @@ public class AdminChallengeService {
 	private final ChallengeParticipationReader participants;
 	private final ChallengeParticipation participation;
 	private final ChallengeCertificationTimeline certifications;
+	private final ChallengeFinalization finalization;
+	private final TransactionTemplate transaction;
 	private final Clock clock;
 
 	public AdminChallengeService(ChallengeRepository challenges, ChallengeReadQuery query,
 			ChallengeParticipationReader participants, ChallengeParticipation participation,
-			ChallengeCertificationTimeline certifications, Clock clock) {
+			ChallengeCertificationTimeline certifications, ChallengeFinalization finalization,
+			PlatformTransactionManager transactionManager, Clock clock) {
 		this.challenges = challenges;
 		this.query = query;
 		this.participants = participants;
 		this.participation = participation;
 		this.certifications = certifications;
+		this.finalization = finalization;
+		this.transaction = new TransactionTemplate(transactionManager);
 		this.clock = clock;
 	}
 
@@ -82,6 +91,34 @@ public class AdminChallengeService {
 				challenge.getEndDate());
 	}
 
+	/**
+	 * 챌린지를 끝내고 바로 정산한다. 날짜 이동을 먼저 커밋하고 정산한다(정산은 포인트 계정 → 챌린지 순으로 잠가서 챌린지를 잠근 채
+	 * 부를 수 없다). 판정 대기 인증이 있으면 아무것도 바꾸지 않는다.
+	 */
+	public FinishedChallenge finish(long adminUserId, long challengeId) {
+		transaction.executeWithoutResult(status -> passLastDay(adminUserId, challengeId));
+		return new FinishedChallenge(challengeId, finalization.finalizeNow(challengeId));
+	}
+
+	private void passLastDay(long adminUserId, long challengeId) {
+		Challenge challenge = challenges.findByIdForUpdate(challengeId)
+				.orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND));
+		if (challenge.getStatus() == ChallengeStatus.FINALIZING && participants.hasEarlyEnded(challengeId)) {
+			throw new BusinessException(ChallengeErrorCode.NOT_FINISHABLE);
+		}
+		LocalDate today = today();
+		int shiftDays = challenge.passLastDay(today);
+		if (certifications.hasPending(challengeId)) {
+			throw new BusinessException(ChallengeErrorCode.PENDING_CERTIFICATIONS);
+		}
+		if (shiftDays != 0) {
+			participation.shiftExpelledDates(challengeId, shiftDays);
+			certifications.move(challengeId, shiftDays, challenge.getStartDate(), today);
+		}
+		log.info("챌린지 끝내기: adminUserId={}, challengeId={}, shiftDays={}, endDate={}", adminUserId, challengeId,
+				shiftDays, challenge.getEndDate());
+	}
+
 	private AdminChallengeItem toItem(ChallengeDetail challenge, LocalDate today) {
 		boolean finalizing = challenge.status() == ChallengeStatus.FINALIZING;
 		boolean earlyEnded = finalizing && participants.hasEarlyEnded(challenge.id());
@@ -89,7 +126,8 @@ public class AdminChallengeService {
 		int shiftDays = movable ? (int) ChronoUnit.DAYS.between(challenge.endDate(), today) : 0;
 		return new AdminChallengeItem(challenge.id(), challenge.title(), challenge.status().name(),
 				challenge.startDate(), challenge.endDate(), challenge.currentCount(), challenge.pointAmount(), earlyEnded,
-				movable, shiftDays);
+				movable, shiftDays,
+				!earlyEnded && !challenge.endDate().isAfter(today));
 	}
 
 	private LocalDate today() {

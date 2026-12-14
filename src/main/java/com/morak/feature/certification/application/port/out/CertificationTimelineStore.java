@@ -5,6 +5,9 @@ import java.time.LocalDate;
 
 public interface CertificationTimelineStore {
 
+	/** 챌린지에 판정 대기(PENDING) 인증이 있는지. */
+	boolean hasPending(long challengeId);
+
 	/** 챌린지의 모든 인증 날짜와 관련 시각을 {@code days}일 옮긴다. */
 	void shift(long challengeId, int days, Instant now);
 
