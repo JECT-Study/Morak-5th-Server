@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import com.morak.common.exception.BusinessException;
 import com.morak.common.exception.CommonErrorCode;
 import com.morak.feature.certification.application.dto.result.MemberRecord;
+import com.morak.feature.certification.application.dto.result.MemberRecordSummary;
 import com.morak.feature.certification.application.dto.result.MyCertificationRecord;
 import com.morak.feature.certification.application.port.out.CertificationImageUrls;
 import com.morak.feature.certification.application.port.out.CertificationMemberRecordStore;
@@ -18,7 +19,9 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -188,6 +191,68 @@ class ReadMemberRecordServiceTest {
 	}
 
 	@Test
+	void memberListHasEveryConfirmedMemberWithTheSameNumbersAsThePanel() {
+		targets.addMember(TARGET, 101L, "ACTIVE");
+		targets.addMember(VIEWER, 100L, "ACTIVE");
+		targets.addMember(12L, 102L, "PENDING");
+		targets.addMember(13L, 103L, "EXPELLED");
+		for (int day = 20; day <= 30; day++) {
+			store.add(101L, date(11, day), "APPROVED");
+		}
+		store.add(101L, date(12, 1), "PENDING");
+
+		List<MemberRecordSummary> list = service.readAll(VIEWER, CHALLENGE);
+
+		assertEquals(List.of(TARGET, VIEWER), list.stream().map(MemberRecordSummary::userId).toList());
+		MemberRecordSummary target = list.getFirst();
+		assertEquals(100, target.certificationRate());
+		assertEquals(11, target.approvedCount());
+		assertEquals(11, target.totalCount());
+		assertEquals(11, target.currentStreak());
+		// 판정 대기인 12/1은 마지막 인증 날짜로 보지 않는다.
+		assertEquals(date(11, 30), target.lastCertifiedDate());
+
+		MemberRecord panel = service.read(VIEWER, CHALLENGE, TARGET);
+		assertEquals(panel.certificationRate(), target.certificationRate());
+		assertEquals(panel.currentStreak(), target.currentStreak());
+
+		MemberRecordSummary mine = list.get(1);
+		assertEquals(0, mine.certificationRate());
+		assertNull(mine.lastCertifiedDate());
+	}
+
+	@Test
+	void earlyEndDayIsNotAnObligationDay() {
+		targets.window = new CertificationMemberRecordTargets.Window(START, date(11, 25));
+		targets.addMember(VIEWER, 100L, "EARLY_ENDED");
+		for (int day = 20; day <= 24; day++) {
+			store.add(100L, date(11, day), "APPROVED");
+		}
+
+		MemberRecordSummary summary = service.readAll(VIEWER, CHALLENGE).getFirst();
+		MemberRecord panel = service.read(VIEWER, CHALLENGE, VIEWER);
+
+		// 종료일 11/25는 세지 않으므로 5일 중 5일이고 연속도 끊기지 않는다.
+		assertEquals(5, summary.totalCount());
+		assertEquals(100, summary.certificationRate());
+		assertEquals(5, summary.currentStreak());
+		assertEquals(5, panel.totalCount());
+		assertEquals(5, panel.currentStreak());
+	}
+
+	@Test
+	void memberListIsForbiddenToNonMembersAndUnknownChallengeIsNotFound() {
+		targets.addMember(TARGET, 101L, "ACTIVE");
+		targets.addMember(VIEWER, 100L, "PENDING");
+		assertEquals(CertificationErrorCode.FEED_NOT_MEMBER,
+				assertThrows(BusinessException.class, () -> service.readAll(VIEWER, CHALLENGE)).getErrorCode());
+
+		targets.window = null;
+		assertEquals(CommonErrorCode.RESOURCE_NOT_FOUND,
+				assertThrows(BusinessException.class, () -> service.readAll(VIEWER, CHALLENGE)).getErrorCode());
+	}
+
+	@Test
 	void ratesRoundHalfUpToWholePercent() {
 		assertEquals(92, ReadMemberRecordService.rate(11, 12));
 		assertEquals(67, ReadMemberRecordService.rate(2, 3));
@@ -203,7 +268,7 @@ class ReadMemberRecordServiceTest {
 	private static class FakeTargets implements CertificationMemberRecordTargets {
 
 		Window window = new Window(START, START.plusDays(24));
-		private final Map<Long, Member> members = new HashMap<>();
+		private final Map<Long, Member> members = new LinkedHashMap<>();
 
 		void addMember(long userId, long participationId, String status) {
 			members.put(userId, new Member(participationId, userId, status, "MEMBER", userId == TARGET ? "다연" : "조회자", null));
@@ -217,6 +282,11 @@ class ReadMemberRecordServiceTest {
 		@Override
 		public Optional<Member> findMember(long challengeId, long userId) {
 			return Optional.ofNullable(members.get(userId));
+		}
+
+		@Override
+		public List<Member> findMembers(long challengeId) {
+			return List.copyOf(members.values());
 		}
 	}
 
@@ -238,6 +308,15 @@ class ReadMemberRecordServiceTest {
 			return byParticipation.getOrDefault(participationId, List.of()).stream()
 					.sorted((a, b) -> b.certDate().compareTo(a.certDate()))
 					.toList();
+		}
+
+		@Override
+		public Map<Long, List<Row>> findByParticipations(Collection<Long> participationIds) {
+			Map<Long, List<Row>> result = new HashMap<>();
+			participationIds.stream()
+					.filter(byParticipation::containsKey)
+					.forEach(id -> result.put(id, findByParticipation(id)));
+			return result;
 		}
 	}
 

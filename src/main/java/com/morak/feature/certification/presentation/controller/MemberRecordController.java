@@ -4,11 +4,13 @@ import com.morak.common.config.OpenApiConfig;
 import com.morak.common.response.ApiResponse;
 import com.morak.feature.auth.application.dto.result.LoginUser;
 import com.morak.feature.certification.application.dto.result.MemberRecord;
+import com.morak.feature.certification.application.dto.result.MemberRecordSummary;
 import com.morak.feature.certification.application.dto.result.MyCertificationRecord;
 import com.morak.feature.certification.application.service.ReadMemberRecordService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
+import java.util.List;
 import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -26,6 +28,18 @@ public class MemberRecordController {
 
 	public MemberRecordController(ReadMemberRecordService service) {
 		this.service = service;
+	}
+
+	@GetMapping("/challenges/{challengeId}/members/records")
+	@Operation(summary = "팀원 현황 목록",
+			description = "이 챌린지 참여 확정자 전원(본인 포함)의 인증률, 인증 완료 수(승인 ÷ 판정이 끝난 의무 일수), 연속 인증 일수, 마지막 승인 "
+					+ "인증 날짜를 합류 순서로 돌려줍니다. 조회자도 참여 확정자여야 하고, 아니면 403(CERTIFICATION_FEED_NOT_MEMBER), "
+					+ "챌린지가 없으면 404입니다. 판정이 끝난 의무일이 없으면 certificationRate는 null, 승인된 인증이 없으면 "
+					+ "lastCertifiedDate는 null입니다.")
+	public ResponseEntity<ApiResponse<List<MemberRecordSummary>>> readAll(@AuthenticationPrincipal LoginUser user,
+			@PathVariable long challengeId) {
+		return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+				.body(ApiResponse.success(service.readAll(user.userId().value(), challengeId)));
 	}
 
 	@GetMapping("/challenges/{challengeId}/members/{userId}/record")
