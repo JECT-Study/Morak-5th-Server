@@ -4,6 +4,8 @@ import com.morak.common.exception.BusinessException;
 import com.morak.common.exception.CommonErrorCode;
 import com.morak.feature.challenge.application.dto.result.AdminChallengeItem;
 import com.morak.feature.challenge.application.dto.result.MovedToLastDay;
+import com.morak.feature.challenge.application.port.out.ChallengeCertificationTimeline;
+import com.morak.feature.challenge.application.port.out.ChallengeParticipation;
 import com.morak.feature.challenge.application.port.out.ChallengeParticipationReader;
 import com.morak.feature.challenge.application.query.ChallengeReadQuery;
 import com.morak.feature.challenge.application.query.ChallengeReadQuery.ChallengeDetail;
@@ -22,9 +24,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * 운영진의 챌린지 마지막 날 되돌리기(D-60). 마지막 날 인증·검수·결과 확정을 확인하기 위한 운영 도구다. 정산이 끝난(ENDED) 챌린지는
+ * 운영진의 챌린지 마지막 날 이동(D-60). 설정한 기간은 유지하고 오늘이 마지막 날이 되게 인증·퇴장 기록까지 옮긴다. 마지막 날 인증·검수·결과 확정을 확인하기 위한 운영 도구다. 정산이 끝난(ENDED) 챌린지는
  * 포인트·결과·메달을 되돌릴 수 없어 대상이 아니고, 조기 종료한 챌린지는 참가자 상태가 이미 끝나 있어 대상이 아니다.
- * 잠그는 것은 챌린지 행 하나뿐이다. 결과 확정도 같은 행을 잠그므로 둘이 겹치지 않는다.
+ * 챌린지 행을 먼저 잠근다. 결과 확정·퇴장 판정도 같은 행을 잠그므로 겹치지 않는다.
  *
  * <p>TODO(D-60): 위키에 없는 운영 기능이다.
  */
@@ -37,13 +39,18 @@ public class AdminChallengeService {
 	private final ChallengeRepository challenges;
 	private final ChallengeReadQuery query;
 	private final ChallengeParticipationReader participants;
+	private final ChallengeParticipation participation;
+	private final ChallengeCertificationTimeline certifications;
 	private final Clock clock;
 
 	public AdminChallengeService(ChallengeRepository challenges, ChallengeReadQuery query,
-			ChallengeParticipationReader participants, Clock clock) {
+			ChallengeParticipationReader participants, ChallengeParticipation participation,
+			ChallengeCertificationTimeline certifications, Clock clock) {
 		this.challenges = challenges;
 		this.query = query;
 		this.participants = participants;
+		this.participation = participation;
+		this.certifications = certifications;
 		this.clock = clock;
 	}
 
@@ -63,8 +70,13 @@ public class AdminChallengeService {
 		}
 		ChallengeStatus before = challenge.getStatus();
 		LocalDate previousEndDate = challenge.getEndDate();
-		challenge.moveToLastDay(today());
-		log.info("챌린지 마지막 날 되돌리기: adminUserId={}, challengeId={}, status={}->{}, endDate={}->{}", adminUserId,
+		LocalDate today = today();
+		int shiftDays = challenge.moveToLastDay(today);
+		if (shiftDays != 0) {
+			participation.shiftExpelledDates(challengeId, shiftDays);
+			certifications.move(challengeId, shiftDays, challenge.getStartDate(), today);
+		}
+		log.info("챌린지 마지막 날 이동: adminUserId={}, challengeId={}, status={}->{}, endDate={}->{}", adminUserId,
 				challengeId, before, challenge.getStatus(), previousEndDate, challenge.getEndDate());
 		return new MovedToLastDay(challengeId, challenge.getStatus().name(), challenge.getStartDate(),
 				challenge.getEndDate());
@@ -74,13 +86,10 @@ public class AdminChallengeService {
 		boolean finalizing = challenge.status() == ChallengeStatus.FINALIZING;
 		boolean earlyEnded = finalizing && participants.hasEarlyEnded(challenge.id());
 		boolean movable = !earlyEnded && (finalizing || !challenge.endDate().isEqual(today));
-		// 종료일 다음 날부터 어제까지가 새 의무일이다. 오늘은 아직 제출할 수 있다.
-		int missedDays = movable
-				? (int) Math.max(0, ChronoUnit.DAYS.between(challenge.endDate(), today) - 1)
-				: 0;
+		int shiftDays = movable ? (int) ChronoUnit.DAYS.between(challenge.endDate(), today) : 0;
 		return new AdminChallengeItem(challenge.id(), challenge.title(), challenge.status().name(),
 				challenge.startDate(), challenge.endDate(), challenge.currentCount(), challenge.pointAmount(), earlyEnded,
-				movable, missedDays);
+				movable, shiftDays);
 	}
 
 	private LocalDate today() {

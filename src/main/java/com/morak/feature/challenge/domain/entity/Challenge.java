@@ -253,17 +253,22 @@ public class Challenge extends BaseEntity {
 	}
 
 	/**
-	 * 운영진이 챌린지를 마지막 날로 되돌린다(D-60): 종료일을 오늘로 바꾸고 진행 중(IN_PROGRESS)으로 둔다. 시작일은 그대로다
-	 * (앞당기면 지난 날짜가 모두 미제출 실패가 된다). 진행 중이거나 결과 확정 대기(FINALIZING)에서만 가능하다. 조기 종료 여부는
-	 * 참가 도메인 상태라 호출한 쪽이 먼저 확인한다.
+	 * 운영진이 챌린지를 마지막 날로 옮긴다(D-60): 기간 길이는 유지한 채 종료일이 오늘이 되도록 시작일·종료일을 함께 옮기고 진행 중
+	 * (IN_PROGRESS)으로 둔다. 진행 중이거나 결과 확정 대기(FINALIZING)에서만 가능하다. 조기 종료 여부와 인증·참가 기록 이동은
+	 * 다른 도메인 일이라 호출한 쪽이 한다.
+	 *
+	 * @return 옮긴 일수. 앞당기면(아직 지나지 않은 날이 있었으면) 음수, 종료일이 지나 뒤로 옮기면 양수, 이미 마지막 날이면 0
 	 */
-	public void moveToLastDay(LocalDate today) {
+	public int moveToLastDay(LocalDate today) {
 		if (status != ChallengeStatus.IN_PROGRESS && status != ChallengeStatus.FINALIZING) {
-			log.warn("챌린지 마지막 날 되돌리기 거절: challengeId={}, status={}", id, status);
+			log.warn("챌린지 마지막 날 이동 거절: challengeId={}, status={}", id, status);
 			throw new BusinessException(ChallengeErrorCode.NOT_MOVABLE_TO_LAST_DAY);
 		}
+		int shiftDays = (int) ChronoUnit.DAYS.between(endDate, today);
+		this.startDate = startDate.plusDays(shiftDays);
 		this.endDate = today;
 		this.status = ChallengeStatus.IN_PROGRESS;
+		return shiftDays;
 	}
 
 	/** 방장이 바뀐다(방장·부방장 승계). 참가자의 역할 변경은 참가 도메인이 한다. */
