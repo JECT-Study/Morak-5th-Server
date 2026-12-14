@@ -11,6 +11,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -137,6 +138,22 @@ class ChatRoomStoreIntegrationTest {
 		assertEquals("k-new", rows.get(0).imageKey());
 		assertEquals(null, rows.get(1).imageKey());
 		assertEquals("FAILED", rows.get(2).status());
+	}
+
+	@Test
+	void memberRecordRowsOfSeveralParticipantsAreGroupedByParticipation() {
+		long othersOlder = certification(other, "2026-11-30", "APPROVED");
+		long othersNewer = certification(other, "2026-12-01", "APPROVED");
+		long myRow = certification(mine, "2026-12-01", "PENDING");
+
+		var rows = memberRecordStore.findByParticipations(List.of(mine, other, -1L));
+
+		assertEquals(Set.of(mine, other), rows.keySet());
+		assertEquals(List.of(othersNewer, othersOlder),
+				rows.get(other).stream().map(CertificationMemberRecordStore.Row::certificationId).toList());
+		assertEquals(List.of(myRow),
+				rows.get(mine).stream().map(CertificationMemberRecordStore.Row::certificationId).toList());
+		assertTrue(memberRecordStore.findByParticipations(List.of()).isEmpty());
 	}
 
 	private long userMessage(long participationId, String content, String createdAtUtc) {

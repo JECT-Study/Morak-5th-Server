@@ -3,6 +3,7 @@ package com.morak.feature.certification.application.service;
 import com.morak.common.exception.BusinessException;
 import com.morak.common.exception.CommonErrorCode;
 import com.morak.feature.certification.application.dto.result.MemberRecord;
+import com.morak.feature.certification.application.dto.result.MemberRecordSummary;
 import com.morak.feature.certification.application.dto.result.MyCertificationRecord;
 import com.morak.feature.certification.application.port.out.CertificationImageUrls;
 import com.morak.feature.certification.application.port.out.CertificationMemberRecordStore;
@@ -74,6 +75,43 @@ public class ReadMemberRecordService {
 
 		LocalDate today = LocalDate.now(clock.withZone(KST));
 		List<Row> rows = store.findByParticipation(member.participationId());
+		Tally tally = tally(window, member.status(), today, rows);
+
+		return new MemberRecord(member.userId(), member.nickname(), member.profileImageUrl(), member.role(),
+				rate(tally.approvedCount(), tally.totalCount()), tally.approvedCount(), tally.totalCount(),
+				tally.currentStreak(), tally.weeklyCount(), recent(rows));
+	}
+
+	/**
+	 * 팀원 현황 목록. 참여 확정자 전원(본인 포함)을 합류 순서로 돌려준다. 조회 범위와 수치의 기준은 팀원 기록 패널과 같다.
+	 *
+	 * <p>TODO(D-51): 경로·응답 필드와 lastCertifiedDate(마지막 승인 날짜)는 제안값이다.
+	 */
+	public List<MemberRecordSummary> readAll(long viewerUserId, long challengeId) {
+		return snapshot.execute(status -> {
+			Window window = targets.findWindow(challengeId)
+					.orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND));
+			List<Member> members = targets.findMembers(challengeId).stream()
+					.filter(member -> ReadCertificationFeedService.VIEWABLE_STATUSES.contains(member.status()))
+					.toList();
+			if (members.stream().noneMatch(member -> member.userId() == viewerUserId)) {
+				throw notMember(challengeId, viewerUserId);
+			}
+			Map<Long, List<Row>> rows = store.findByParticipations(
+					members.stream().map(Member::participationId).toList());
+			LocalDate today = LocalDate.now(clock.withZone(KST));
+			return members.stream().map(member -> {
+				Tally tally = tally(window, member.status(), today,
+						rows.getOrDefault(member.participationId(), List.of()));
+				return new MemberRecordSummary(member.userId(), member.nickname(), member.profileImageUrl(),
+						member.role(), rate(tally.approvedCount(), tally.totalCount()), tally.approvedCount(),
+						tally.totalCount(), tally.currentStreak(), tally.lastCertifiedDate());
+			}).toList();
+		});
+	}
+
+	/** 한 참가자의 인증 행에서 팀원 기록 패널·현황 목록의 수치를 센다. */
+	private static Tally tally(Window window, String status, LocalDate today, List<Row> rows) {
 		Set<LocalDate> successDates = new HashSet<>();
 		Set<LocalDate> pendingDates = new HashSet<>();
 		for (Row row : rows) {
@@ -84,25 +122,30 @@ public class ReadMemberRecordService {
 			}
 		}
 
-		// 의무 기간 = 시작일 ~ min(종료일, 어제). 오늘 인증은 아직 마감 전이라 세지 않는다(D-12).
-		LocalDate lastDay = min(window.endDate(), today.minusDays(1));
-		int obligationDays = (int) Math.max(0, ChronoUnit.DAYS.between(window.startDate(), lastDay) + 1);
+		// 조기 종료일은 인증 의무가 없다(위키 §4.4 조기 종료).
+		Window obligation = "EARLY_ENDED".equals(status)
+				? new Window(window.startDate(), window.endDate().minusDays(1))
+				: window;
+		// 의무 기간 = 시작일 ~ min(마지막 의무일, 어제). 오늘 인증은 아직 마감 전이라 세지 않는다(D-12).
+		LocalDate lastDay = min(obligation.endDate(), today.minusDays(1));
+		int obligationDays = (int) Math.max(0, ChronoUnit.DAYS.between(obligation.startDate(), lastDay) + 1);
 		int pendingInRange = (int) pendingDates.stream()
-				.filter(date -> !date.isBefore(window.startDate()) && !date.isAfter(lastDay))
+				.filter(date -> !date.isBefore(obligation.startDate()) && !date.isAfter(lastDay))
 				.count();
-		int totalCount = obligationDays - pendingInRange;
 		int approvedCount = (int) successDates.stream()
-				.filter(date -> !date.isBefore(window.startDate()) && !date.isAfter(lastDay))
+				.filter(date -> !date.isBefore(obligation.startDate()) && !date.isAfter(lastDay))
 				.count();
 		LocalDate weekStart = today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY));
 		int weeklyCount = (int) successDates.stream()
 				.filter(date -> !date.isBefore(weekStart) && !date.isAfter(today))
 				.count();
-
-		return new MemberRecord(member.userId(), member.nickname(), member.profileImageUrl(), member.role(),
-				rate(approvedCount, totalCount), approvedCount, totalCount,
-				currentStreak(window, today, successDates, pendingDates), weeklyCount, recent(rows));
+		return new Tally(approvedCount, obligationDays - pendingInRange,
+				currentStreak(obligation, today, successDates, pendingDates), weeklyCount,
+				successDates.stream().max(LocalDate::compareTo).orElse(null));
 	}
+
+	private record Tally(int approvedCount, int totalCount, int currentStreak, int weeklyCount,
+			LocalDate lastCertifiedDate) {}
 
 	/**
 	 * 한 챌린지 안의 내 인증 기록(Figma "내 인증 기록"). 시작일부터 오늘까지 하루 1칸이고, 인증 행이 없는 날(오늘 제출 전)은
@@ -168,10 +211,12 @@ public class ReadMemberRecordService {
 	private Member viewer(long challengeId, long userId) {
 		return targets.findMember(challengeId, userId)
 				.filter(found -> ReadCertificationFeedService.VIEWABLE_STATUSES.contains(found.status()))
-				.orElseThrow(() -> {
-					log.warn("인증 기록 조회 거절: 참여 확정자가 아니다. challengeId={} userId={}", challengeId, userId);
-					return new BusinessException(CertificationErrorCode.FEED_NOT_MEMBER);
-				});
+				.orElseThrow(() -> notMember(challengeId, userId));
+	}
+
+	private BusinessException notMember(long challengeId, long userId) {
+		log.warn("인증 기록 조회 거절: 참여 확정자가 아니다. challengeId={} userId={}", challengeId, userId);
+		return new BusinessException(CertificationErrorCode.FEED_NOT_MEMBER);
 	}
 
 	/**

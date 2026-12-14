@@ -89,6 +89,8 @@ class CertificationControllerTest {
 		"GET, /challenges/10/certifications/pending-judgments",
 		"GET, /challenges/10/certifications/5",
 		"GET, /challenges/10/certifications/me",
+		"GET, /challenges/10/members/records",
+		"GET, /challenges/10/members/2/record",
 		"POST, /challenges/10/certifications/5/approve",
 		"POST, /challenges/10/certifications/5/reject"
 	})
@@ -107,6 +109,15 @@ class CertificationControllerTest {
 
 		verify(feedService).readDetail(1L, 10L, 5L);
 		verify(memberRecordService).readMine(1L, 10L);
+	}
+
+	@Test
+	void memberRecordsGoesToTheListAndUserIdGoesToThePanel() throws Exception {
+		mvc.perform(get("/challenges/10/members/records").with(loggedIn(true))).andExpect(status().isOk());
+		mvc.perform(get("/challenges/10/members/2/record").with(loggedIn(true))).andExpect(status().isOk());
+
+		verify(memberRecordService).readAll(1L, 10L);
+		verify(memberRecordService).read(1L, 10L, 2L);
 	}
 
 	@Test
