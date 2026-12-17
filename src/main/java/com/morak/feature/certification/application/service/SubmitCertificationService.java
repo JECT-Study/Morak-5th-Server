@@ -3,6 +3,9 @@ package com.morak.feature.certification.application.service;
 import com.morak.common.exception.BusinessException;
 import com.morak.common.exception.CommonErrorCode;
 import com.morak.common.image.UploadedImages;
+import com.morak.common.storage.DirectUploads;
+import com.morak.common.storage.UploadTicket;
+import com.morak.common.storage.UploadTicketLimiter;
 import com.morak.feature.certification.application.dto.result.SubmittedCertification;
 import com.morak.feature.certification.application.port.out.CertificationImageStorage;
 import com.morak.feature.certification.application.port.out.CertificationImageUrls;
@@ -46,18 +49,57 @@ public class SubmitCertificationService {
 	private final Optional<CertificationImageStorage> storage;
 	private final CertificationImageUrls imageUrls;
 	private final Clock clock;
+	private final UploadTicketLimiter uploadLimiter;
 
 	public SubmitCertificationService(CertificationSubmitTargets targets, CertificationSubmitStore store,
-			Optional<CertificationImageStorage> storage, CertificationImageUrls imageUrls, Clock clock) {
+			Optional<CertificationImageStorage> storage, CertificationImageUrls imageUrls, Clock clock,
+			UploadTicketLimiter uploadLimiter) {
 		this.targets = targets;
 		this.store = store;
 		this.storage = storage;
 		this.imageUrls = imageUrls;
 		this.clock = clock;
+		this.uploadLimiter = uploadLimiter;
 	}
 
 	/** @param certDate 앱이 인증하려던 날짜. 서버의 오늘(KST)과 다르면 자정을 넘겨 도착한 요청으로 보고 거절한다(D-34 ②) */
 	public SubmittedCertification submit(long userId, long challengeId, LocalDate certDate, byte[] image) {
+		Target target = target(userId, challengeId, certDate);
+		String contentType = validateImage(image);
+		CertificationImageStorage bucket = bucket();
+		String key = "certifications/" + challengeId + "/" + UUID.randomUUID();
+		bucket.upload(key, image, contentType);
+		return save(target, bucket, key);
+	}
+
+	/** 직접 업로드(D-61). 오늘 제출할 수 있을 때만 URL을 내준다. 앱은 이 URL로 사진을 올린 뒤 {@link #submitUploaded}에 키를 보낸다. */
+	public UploadTicket issueUpload(long userId, long challengeId) {
+		target(userId, challengeId, LocalDate.ofInstant(clock.instant(), KST));
+		uploadLimiter.acquire(userId);
+		String key = DirectUploads.newKey(owner(userId, challengeId));
+		return new UploadTicket(key, bucket().signUpload(key));
+	}
+
+	/** 앱이 직접 올린 사진으로 인증을 제출한다(D-61). 제출 조건을 먼저 확인한 뒤 사진을 확인한다. */
+	public SubmittedCertification submitUploaded(long userId, long challengeId, LocalDate certDate, String imageKey) {
+		String uuid = DirectUploads.uuidOf(imageKey, owner(userId, challengeId))
+				.orElseThrow(() -> new BusinessException(CertificationErrorCode.INVALID_IMAGE));
+		Target target = target(userId, challengeId, certDate);
+		CertificationImageStorage bucket = bucket();
+		String key = "certifications/" + challengeId + "/" + uuid;
+		try {
+			DirectUploads.accept(bucket, imageKey, key);
+		} catch (DirectUploads.ImageTooLargeException exception) {
+			throw new BusinessException(CertificationErrorCode.IMAGE_TOO_LARGE);
+		} catch (UploadedImages.InvalidImageException exception) {
+			throw new BusinessException(CertificationErrorCode.INVALID_IMAGE);
+		} catch (IllegalStateException exception) {
+			throw new BusinessException(CertificationErrorCode.IMAGE_STORAGE_UNAVAILABLE);
+		}
+		return save(target, bucket, key);
+	}
+
+	private Target target(long userId, long challengeId, LocalDate certDate) {
 		Instant now = clock.instant();
 		LocalDate today = LocalDate.ofInstant(now, KST);
 		if (!today.equals(certDate)) {
@@ -74,16 +116,16 @@ public class SubmitCertificationService {
 		if (store.exists(participant.participationId(), today)) {
 			throw new BusinessException(CertificationErrorCode.ALREADY_SUBMITTED);
 		}
-		String contentType = validateImage(image);
-		CertificationImageStorage bucket = storage.orElseThrow(
-				() -> new BusinessException(CertificationErrorCode.IMAGE_STORAGE_UNAVAILABLE));
+		return new Target(challengeId, today, now, challenge, participant);
+	}
 
-		String key = "certifications/" + challengeId + "/" + UUID.randomUUID();
-		bucket.upload(key, image, contentType);
+	private SubmittedCertification save(Target target, CertificationImageStorage bucket, String key) {
+		LocalDate today = target.today();
+		Instant now = target.now();
 		Optional<Long> saved;
 		try {
-			saved = store.save(challengeId, participant.participationId(), today, now,
-					judgeDueAt(today, challenge.pointAmount()), key);
+			saved = store.save(target.challengeId(), target.participant().participationId(), today, now,
+					judgeDueAt(today, target.challenge().pointAmount()), key);
 		} catch (RuntimeException exception) {
 			deleteQuietly(bucket, key);
 			throw exception;
@@ -101,6 +143,16 @@ public class SubmitCertificationService {
 	static Instant judgeDueAt(LocalDate certDate, int pointAmount) {
 		return pointAmount > 0 ? null : certDate.plusDays(1).atTime(JUDGE_DUE_TIME).atZone(KST).toInstant();
 	}
+
+	private CertificationImageStorage bucket() {
+		return storage.orElseThrow(() -> new BusinessException(CertificationErrorCode.IMAGE_STORAGE_UNAVAILABLE));
+	}
+
+	private static String owner(long userId, long challengeId) {
+		return "certifications/" + challengeId + "/" + userId;
+	}
+
+	private record Target(long challengeId, LocalDate today, Instant now, Challenge challenge, Participant participant) {}
 
 	private static String validateImage(byte[] image) {
 		if (image.length > MAX_IMAGE_BYTES) {

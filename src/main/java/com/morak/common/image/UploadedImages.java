@@ -8,6 +8,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.Iterator;
 import java.util.List;
 import javax.imageio.ImageIO;
+import javax.imageio.ImageReadParam;
 import javax.imageio.ImageReader;
 import javax.imageio.stream.MemoryCacheImageInputStream;
 
@@ -16,6 +17,8 @@ public final class UploadedImages {
 
 	public static final int MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 	private static final long MAX_IMAGE_PIXELS = 25_000_000;
+	/** 검증할 때 메모리에 담는 최대 픽셀 수. */
+	private static final long DECODED_PIXELS = 1_000_000;
 	private static final String WEBP = "image/webp";
 
 	private UploadedImages() {}
@@ -31,11 +34,7 @@ public final class UploadedImages {
 		if (WEBP.equals(contentType)) {
 			validateWebpChunks(content);
 		}
-		Iterator<ImageReader> readers = ImageIO.getImageReadersByMIMEType(contentType);
-		if (!readers.hasNext()) {
-			throw new IllegalStateException("No image reader for " + contentType);
-		}
-		ImageReader reader = readers.next();
+		ImageReader reader = readerFor(contentType);
 		try (MemoryCacheImageInputStream input = new MemoryCacheImageInputStream(new ByteArrayInputStream(content))) {
 			reader.setInput(input);
 			reader.addIIOReadWarningListener((source, warning) -> {
@@ -43,16 +42,29 @@ public final class UploadedImages {
 					throw new InvalidImageException();
 				}
 			});
-			if ((long) reader.getWidth(0) * reader.getHeight(0) > MAX_IMAGE_PIXELS) {
+			long pixels = (long) reader.getWidth(0) * reader.getHeight(0);
+			if (pixels > MAX_IMAGE_PIXELS) {
 				throw new InvalidImageException();
 			}
-			reader.read(0);
+			// 끝까지 읽어 깨진 사진을 거르되, 픽셀은 건너뛰며 담아 메모리를 줄인다(1,200만 화소 기준 약 50MB → 4MB 이하).
+			int step = Math.max(1, (int) Math.ceil(Math.sqrt((double) pixels / DECODED_PIXELS)));
+			ImageReadParam param = reader.getDefaultReadParam();
+			param.setSourceSubsampling(step, step, 0, 0);
+			reader.read(0, param);
 		} catch (IOException exception) {
 			throw new InvalidImageException();
 		} finally {
 			reader.dispose();
 		}
 		return contentType;
+	}
+
+	private static ImageReader readerFor(String contentType) {
+		Iterator<ImageReader> readers = ImageIO.getImageReadersByMIMEType(contentType);
+		if (!readers.hasNext()) {
+			throw new IllegalStateException("No image reader for " + contentType);
+		}
+		return readers.next();
 	}
 
 	/** VP8X reports the canvas size. The decoder can allocate using the bitstream dimensions instead. */

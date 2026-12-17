@@ -3,6 +3,7 @@ package com.morak.feature.certification.presentation.controller;
 import com.morak.common.config.OpenApiConfig;
 import com.morak.common.exception.BusinessException;
 import com.morak.common.response.ApiResponse;
+import com.morak.common.storage.UploadTicket;
 import com.morak.feature.auth.application.dto.result.LoginUser;
 import com.morak.feature.certification.application.dto.result.CertificationDetail;
 import com.morak.feature.certification.application.dto.result.CertificationFeed;
@@ -12,11 +13,13 @@ import com.morak.feature.certification.application.service.LikeCertificationServ
 import com.morak.feature.certification.application.service.ReadCertificationFeedService;
 import com.morak.feature.certification.application.service.SubmitCertificationService;
 import com.morak.feature.certification.domain.exception.CertificationErrorCode;
+import com.morak.feature.certification.presentation.dto.request.SubmitUploadedCertificationRequest;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
 import java.io.IOException;
 import java.time.LocalDate;
 import java.util.List;
@@ -31,6 +34,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.bind.annotation.RestController;
@@ -121,6 +125,28 @@ public class CertificationController {
 		return ResponseEntity.ok()
 				.cacheControl(CacheControl.noStore())
 				.body(ApiResponse.success(feedService.readDetail(user.userId().value(), challengeId, certificationId)));
+	}
+
+	// TODO(D-61): 직접 업로드 경로와 필드 이름은 제안값이다.
+	@PostMapping("/challenges/{challengeId}/certifications/upload-url")
+	@Operation(summary = "인증 사진 직접 업로드 URL 발급",
+			description = "uploadUrl로 사진(5MB 이하 JPEG·PNG·WebP)을 PUT한 뒤 imageKey를 인증 제출(JSON)로 보냅니다.")
+	public ResponseEntity<ApiResponse<UploadTicket>> issueUpload(@AuthenticationPrincipal LoginUser user,
+			@PathVariable long challengeId) {
+		return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+				.body(ApiResponse.success(service.issueUpload(user.userId().value(), challengeId)));
+	}
+
+	// TODO(D-61): 직접 업로드 경로와 필드 이름은 제안값이다.
+	@PostMapping(path = "/challenges/{challengeId}/certifications", consumes = MediaType.APPLICATION_JSON_VALUE)
+	@Operation(summary = "직접 올린 사진으로 인증 제출",
+			description = "upload-url로 올린 사진의 imageKey로 제출합니다. 제출 조건과 오류는 multipart 인증 제출과 같습니다.")
+	public ResponseEntity<ApiResponse<SubmittedCertification>> submitUploaded(@AuthenticationPrincipal LoginUser user,
+			@PathVariable long challengeId, @Valid @RequestBody SubmitUploadedCertificationRequest request) {
+		return ResponseEntity.status(HttpStatus.CREATED)
+				.cacheControl(CacheControl.noStore())
+				.body(ApiResponse.success(
+						service.submitUploaded(user.userId().value(), challengeId, request.certDate(), request.imageKey())));
 	}
 
 	@PostMapping(path = "/challenges/{challengeId}/certifications", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
