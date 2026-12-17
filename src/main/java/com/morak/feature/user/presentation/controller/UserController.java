@@ -3,6 +3,7 @@ package com.morak.feature.user.presentation.controller;
 import com.morak.common.config.OpenApiConfig;
 import com.morak.common.exception.BusinessException;
 import com.morak.common.response.ApiResponse;
+import com.morak.common.storage.UploadTicket;
 import com.morak.feature.auth.application.dto.result.LoginUser;
 import com.morak.feature.user.domain.vo.UserId;
 import com.morak.feature.user.application.dto.result.MyUserInfo;
@@ -13,6 +14,7 @@ import com.morak.feature.user.domain.vo.Nickname;
 import com.morak.feature.user.presentation.dto.request.MarketingAgreementRequest;
 import com.morak.feature.user.presentation.dto.request.OnboardingRequest;
 import com.morak.feature.user.presentation.dto.request.TermsAgreementsRequest;
+import com.morak.feature.user.presentation.dto.request.UploadedImageRequest;
 import com.morak.feature.user.presentation.dto.response.NicknameCheckResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -124,6 +126,27 @@ public class UserController {
 		} catch (IOException exception) {
 			throw new BusinessException(UserErrorCode.INVALID_PROFILE_IMAGE);
 		}
+	}
+
+	// TODO(D-61): 직접 업로드 경로와 필드 이름은 제안값이다.
+	@PostMapping("/me/profile-image/upload-url")
+	@Operation(summary = "프로필 사진 직접 업로드 URL 발급",
+			description = "uploadUrl로 사진(5MB 이하 JPEG·PNG·WebP)을 PUT한 뒤 imageKey를 PUT /users/me/profile-image(JSON)로 보냅니다.")
+	@SecurityRequirement(name = OpenApiConfig.BEARER_AUTH)
+	public ResponseEntity<ApiResponse<UploadTicket>> issueProfileImageUpload(@AuthenticationPrincipal LoginUser loginUser) {
+		UploadTicket ticket = profileImageService.issueUpload(new UserId(loginUser.userId().value()));
+		return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(ApiResponse.success(ticket));
+	}
+
+	// TODO(D-61): 직접 업로드 경로와 필드 이름은 제안값이다.
+	@PutMapping(path = "/me/profile-image", consumes = MediaType.APPLICATION_JSON_VALUE)
+	@Operation(summary = "직접 올린 사진으로 프로필 사진 변경",
+			description = "upload-url로 올린 사진의 imageKey를 보냅니다. 응답의 profileImageUrl은 공개 URL입니다.")
+	@SecurityRequirement(name = OpenApiConfig.BEARER_AUTH)
+	public ResponseEntity<ApiResponse<MyUserInfo>> changeUploadedProfileImage(
+			@AuthenticationPrincipal LoginUser loginUser, @Valid @RequestBody UploadedImageRequest request) {
+		MyUserInfo result = profileImageService.changeUploaded(new UserId(loginUser.userId().value()), request.imageKey());
+		return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(ApiResponse.success(result));
 	}
 
 	// TODO(D-33): 경로는 프론트와 확정 전 제안값이다.

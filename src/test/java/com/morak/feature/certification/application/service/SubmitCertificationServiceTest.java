@@ -19,6 +19,8 @@ import static org.mockito.Mockito.when;
 import com.morak.common.exception.BusinessException;
 import com.morak.common.exception.CommonErrorCode;
 import com.morak.common.exception.ErrorCode;
+import com.morak.common.storage.DirectUploadStorage.StoredObject;
+import com.morak.common.storage.UploadTicketLimiter;
 import com.morak.feature.certification.application.dto.result.SubmittedCertification;
 import com.morak.feature.certification.application.port.out.CertificationImageStorage;
 import com.morak.feature.certification.application.port.out.CertificationImageUrls;
@@ -56,6 +58,7 @@ class SubmitCertificationServiceTest {
 	private final CertificationSubmitStore store = mock(CertificationSubmitStore.class);
 	private final CertificationImageStorage storage = mock(CertificationImageStorage.class);
 	private final CertificationImageUrls urls = mock(CertificationImageUrls.class);
+	private final UploadTicketLimiter limiter = mock(UploadTicketLimiter.class);
 
 	@Test
 	void judgeDueAtIsNextNoonKstWithoutPointsAndNullForAdminReview() {
@@ -177,10 +180,52 @@ class SubmitCertificationServiceTest {
 		assertError(CertificationErrorCode.IMAGE_TOO_LARGE,
 				() -> service.submit(USER, CHALLENGE, DAY, new byte[SubmitCertificationService.MAX_IMAGE_BYTES + 1]));
 		SubmitCertificationService noStorage = new SubmitCertificationService(
-				targets, store, Optional.empty(), urls, Clock.fixed(LAST_SECOND, ZoneOffset.UTC));
+				targets, store, Optional.empty(), urls, Clock.fixed(LAST_SECOND, ZoneOffset.UTC), limiter);
 		assertError(CertificationErrorCode.IMAGE_STORAGE_UNAVAILABLE, () -> noStorage.submit(USER, CHALLENGE, DAY, PNG));
 		verifyNoInteractions(storage);
 		verify(store, never()).save(anyLong(), anyLong(), any(), any(), any(), anyString());
+	}
+
+	@Test
+	void submitsDirectUploadAfterCheckingItAndMovingItOutOfTmp() {
+		inProgress(0);
+		active();
+		String tmpKey = "tmp/certifications/10/7/0b9c5f8e-1d2a-4c3b-8e7f-6a5b4c3d2e1f";
+		when(storage.read(tmpKey)).thenReturn(Optional.of(new StoredObject(PNG, PNG.length, "image/png")));
+		when(storage.move(tmpKey, "certifications/10/0b9c5f8e-1d2a-4c3b-8e7f-6a5b4c3d2e1f")).thenReturn(true);
+		when(store.save(anyLong(), anyLong(), any(), any(), any(), anyString())).thenReturn(Optional.of(3L));
+		when(urls.resolve(any())).thenReturn(List.of());
+
+		service(LAST_SECOND).submitUploaded(USER, CHALLENGE, DAY, tmpKey);
+
+		verify(store).save(eq(CHALLENGE), eq(PARTICIPATION), eq(DAY), eq(LAST_SECOND), eq(NEXT_NOON_KST),
+				eq("certifications/10/0b9c5f8e-1d2a-4c3b-8e7f-6a5b4c3d2e1f"));
+	}
+
+	@Test
+	void directUploadRejectsAnotherMembersKeyAndChecksTheChallengeBeforeTouchingStorage() {
+		inProgress(0);
+		active();
+		assertError(CertificationErrorCode.INVALID_IMAGE, () -> service(LAST_SECOND)
+				.submitUploaded(USER, CHALLENGE, DAY, "tmp/certifications/10/8/0b9c5f8e-1d2a-4c3b-8e7f-6a5b4c3d2e1f"));
+
+		when(store.exists(PARTICIPATION, DAY)).thenReturn(true);
+		assertError(CertificationErrorCode.ALREADY_SUBMITTED, () -> service(LAST_SECOND)
+				.submitUploaded(USER, CHALLENGE, DAY, "tmp/certifications/10/7/0b9c5f8e-1d2a-4c3b-8e7f-6a5b4c3d2e1f"));
+		verifyNoInteractions(storage);
+	}
+
+	@Test
+	void issuesUploadUrlOnlyToAnActiveMemberWhoCanSubmitToday() {
+		inProgress(0);
+		when(targets.findParticipant(CHALLENGE, USER)).thenReturn(Optional.empty());
+		assertError(CertificationErrorCode.NOT_ACTIVE_PARTICIPANT, () -> service(LAST_SECOND).issueUpload(USER, CHALLENGE));
+		verifyNoInteractions(storage, limiter);
+
+		active();
+		when(storage.signUpload(startsWith("tmp/certifications/10/7/"))).thenReturn("https://storage/upload");
+		assertEquals("https://storage/upload", service(LAST_SECOND).issueUpload(USER, CHALLENGE).uploadUrl());
+		verify(limiter).acquire(USER);
 	}
 
 	private void inProgress(int pointAmount) {
@@ -196,7 +241,7 @@ class SubmitCertificationServiceTest {
 	}
 
 	private SubmitCertificationService service(Instant now) {
-		return new SubmitCertificationService(targets, store, Optional.of(storage), urls, Clock.fixed(now, ZoneOffset.UTC));
+		return new SubmitCertificationService(targets, store, Optional.of(storage), urls, Clock.fixed(now, ZoneOffset.UTC), limiter);
 	}
 
 	private void submit() {

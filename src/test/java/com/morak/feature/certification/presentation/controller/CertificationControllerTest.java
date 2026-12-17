@@ -121,6 +121,21 @@ class CertificationControllerTest {
 	}
 
 	@Test
+	void submitsDirectUploadAsJsonAndIssuesUploadUrls() throws Exception {
+		mvc.perform(post(SUBMIT).contentType(MediaType.APPLICATION_JSON)
+						.content("{\"certDate\":\"2026-12-03\",\"imageKey\":\"tmp/certifications/10/1/k\"}")
+						.with(loggedIn(true)))
+				.andExpect(status().isCreated());
+		mvc.perform(post(SUBMIT + "/upload-url").with(loggedIn(true))).andExpect(status().isOk());
+		mvc.perform(post(SUBMIT).contentType(MediaType.APPLICATION_JSON).content("{\"certDate\":\"2026-12-03\"}")
+						.with(loggedIn(true)))
+				.andExpect(status().isBadRequest());
+
+		verify(submitService).submitUploaded(1L, 10L, LocalDate.of(2026, 12, 3), "tmp/certifications/10/1/k");
+		verify(submitService).issueUpload(1L, 10L);
+	}
+
+	@Test
 	void submitPassesImageOfExactlyFiveMegabytes() throws Exception {
 		byte[] bytes = new byte[SubmitCertificationService.MAX_IMAGE_BYTES];
 

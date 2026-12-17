@@ -57,6 +57,6 @@ class CreateChallengeRequestTest {
 		LocalDate start = LocalDate.of(2026, 12, 1);
 		return new CreateChallengeRequest(title, ChallengeVisibility.PUBLIC, ChallengeCategory.READING,
 				description, null, "미션", "인증",
-				start, start.plusDays(6), BigDecimal.valueOf(3), points, null);
+				start, start.plusDays(6), BigDecimal.valueOf(3), points, null, null);
 	}
 }

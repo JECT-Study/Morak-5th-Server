@@ -4,6 +4,7 @@ import com.morak.common.config.OpenApiConfig;
 import com.morak.common.exception.BusinessException;
 import com.morak.common.exception.CommonErrorCode;
 import com.morak.common.image.UploadedImages;
+import com.morak.common.storage.UploadTicket;
 import com.morak.common.response.ApiResponse;
 import com.morak.feature.auth.application.dto.result.LoginUser;
 import com.morak.feature.challenge.application.dto.query.ListChallengesQuery;
@@ -211,7 +212,20 @@ public class ChallengeController {
 	})
 	public ResponseEntity<ApiResponse<CreatedChallenge>> create(@AuthenticationPrincipal LoginUser user,
 			@Valid @RequestBody CreateChallengeRequest request) {
+		if (request.coverImageKey() != null) {
+			return created(coverImages.createUploaded(user.userId().value(), request.toCommand(), request.coverImageKey()));
+		}
 		return created(service.create(user.userId().value(), request.toCommand()));
+	}
+
+	// TODO(D-61): 직접 업로드 경로는 제안값이다.
+	@PostMapping("/cover-image/upload-url")
+	@SecurityRequirement(name = OpenApiConfig.BEARER_AUTH)
+	@Operation(summary = "대표 사진 직접 업로드 URL 발급",
+			description = "uploadUrl로 사진(5MB 이하 JPEG·PNG·WebP)을 PUT한 뒤 imageKey를 JSON 개설 요청의 coverImageKey로 보냅니다.")
+	public ResponseEntity<ApiResponse<UploadTicket>> issueCoverUpload(@AuthenticationPrincipal LoginUser user) {
+		return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+				.body(ApiResponse.success(coverImages.issueUpload(user.userId().value())));
 	}
 
 	@PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
