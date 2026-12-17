@@ -15,6 +15,8 @@ import static org.mockito.Mockito.when;
 
 import com.morak.common.exception.BusinessException;
 import com.morak.common.image.UploadedImages;
+import com.morak.common.storage.DirectUploadStorage.StoredObject;
+import com.morak.common.storage.UploadTicketLimiter;
 import com.morak.feature.user.application.port.out.ProfileImageStorage;
 import com.morak.feature.user.domain.exception.UserErrorCode;
 import com.morak.feature.user.domain.vo.UserId;
@@ -30,8 +32,9 @@ class ProfileImageServiceTest {
 			"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jD40AAAAASUVORK5CYII=");
 
 	private final ProfileImageStorage storage = mock(ProfileImageStorage.class);
+	private final UploadTicketLimiter limiter = mock(UploadTicketLimiter.class);
 	private final UserService users = mock(UserService.class);
-	private final ProfileImageService service = new ProfileImageService(Optional.of(storage), users);
+	private final ProfileImageService service = new ProfileImageService(Optional.of(storage), users, limiter);
 
 	@Test
 	void uploadsPhotoSavesItsUrlAndRemovesThePreviousUpload() {
@@ -43,6 +46,27 @@ class ProfileImageServiceTest {
 
 		verify(storage).delete("users/7/old");
 		verify(users).getMyInfo(USER);
+	}
+
+	@Test
+	void savesDirectUploadAtItsPublicUrlAfterMovingItOutOfTmp() {
+		String uuid = "0b9c5f8e-1d2a-4c3b-8e7f-6a5b4c3d2e1f";
+		when(storage.read("tmp/users/7/" + uuid)).thenReturn(Optional.of(new StoredObject(PNG, PNG.length, "image/png")));
+		when(storage.move("tmp/users/7/" + uuid, "users/7/" + uuid)).thenReturn(true);
+		when(storage.urlOf("users/7/" + uuid)).thenReturn("https://cdn/new");
+
+		service.changeUploaded(USER, "tmp/users/7/" + uuid);
+
+		verify(users).changeProfileImage(USER, "https://cdn/new");
+	}
+
+	@Test
+	void rejectsAnotherUsersDirectUploadKey() {
+		var error = assertThrows(BusinessException.class,
+				() -> service.changeUploaded(USER, "tmp/users/8/0b9c5f8e-1d2a-4c3b-8e7f-6a5b4c3d2e1f"));
+
+		assertEquals(UserErrorCode.INVALID_PROFILE_IMAGE, error.getErrorCode());
+		verify(storage, never()).read(anyString());
 	}
 
 	@Test
@@ -104,7 +128,7 @@ class ProfileImageServiceTest {
 		when(storage.keyOf("https://k.kakaocdn.net/me.png")).thenReturn(Optional.empty());
 
 		service.remove(USER);
-		new ProfileImageService(Optional.empty(), users).remove(USER);
+		new ProfileImageService(Optional.empty(), users, limiter).remove(USER);
 
 		verify(storage, never()).delete(anyString());
 		verify(users, times(2)).changeProfileImage(USER, null);
@@ -112,7 +136,7 @@ class ProfileImageServiceTest {
 
 	@Test
 	void reportsUnavailableWhenStorageIsNotConfigured() {
-		var withoutStorage = new ProfileImageService(Optional.empty(), users);
+		var withoutStorage = new ProfileImageService(Optional.empty(), users, limiter);
 		var error = assertThrows(BusinessException.class, () -> withoutStorage.change(USER, PNG));
 		assertEquals(UserErrorCode.PROFILE_IMAGE_STORAGE_UNAVAILABLE, error.getErrorCode());
 	}
