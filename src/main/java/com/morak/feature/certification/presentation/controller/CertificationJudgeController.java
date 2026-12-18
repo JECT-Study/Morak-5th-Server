@@ -5,6 +5,7 @@ import com.morak.common.response.ApiResponse;
 import com.morak.feature.auth.application.dto.result.LoginUser;
 import com.morak.feature.certification.application.dto.result.JudgedCertification;
 import com.morak.feature.certification.application.dto.result.PendingJudgment;
+import com.morak.feature.certification.application.dto.result.ProcessedJudgment;
 import com.morak.feature.certification.application.service.JudgeCertificationService;
 import com.morak.feature.certification.presentation.dto.request.RejectCertificationRequest;
 import io.swagger.v3.oas.annotations.Operation;
@@ -48,6 +49,22 @@ public class CertificationJudgeController {
 	public ResponseEntity<ApiResponse<List<PendingJudgment>>> pending(@AuthenticationPrincipal LoginUser user,
 			@PathVariable long challengeId) {
 		return noStore(service.pending(user.userId().value(), challengeId));
+	}
+
+	// TODO(D-63): 경로·응답은 제안값이다.
+	@GetMapping("/processed-judgments")
+	@Operation(summary = "처리완료 목록",
+			description = "포인트 없는 챌린지에서 내가 승인·거절한 인증과, 내 담당이었는데 판정 마감까지 처리하지 않아 자동 승인된 "
+					+ "인증(status=AUTO_APPROVED)을 판정 시각 최신 순으로 돌려줍니다. 일반 참여자와 포인트 챌린지는 빈 목록입니다.")
+	@ApiResponses({
+		@io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200", description = "조회 성공"),
+		@io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "403",
+				description = "참여 중이 아님(CERTIFICATION_NOT_JUDGE)"),
+		@io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "404", description = "챌린지 없음")
+	})
+	public ResponseEntity<ApiResponse<List<ProcessedJudgment>>> processed(@AuthenticationPrincipal LoginUser user,
+			@PathVariable long challengeId) {
+		return noStore(service.processed(user.userId().value(), challengeId));
 	}
 
 	@PostMapping("/{certificationId}/approve")

@@ -70,7 +70,8 @@ public class ReadCertificationFeedService {
 					return new CertificationFeed.Item(row.certificationId(), submitter.userId(), submitter.nickname(),
 							submitter.profileImageUrl(), submitter.role(), row.status(), row.submittedAt(),
 							row.imageKey() == null ? null : urls.get(row.imageKey()),
-							row.participationId() == viewer.participationId(), row.likeCount(), row.liked());
+							row.participationId() == viewer.participationId(), row.likeCount(), row.liked(),
+							row.content());
 				})
 				.toList();
 		return new CertificationFeed(certDate, items);
@@ -96,7 +97,8 @@ public class ReadCertificationFeedService {
 				: imageUrls.resolveByKey(List.of(row.imageKey())).get(row.imageKey());
 		return new CertificationDetail(row.certificationId(), submitter.userId(), submitter.nickname(),
 				submitter.profileImageUrl(), submitter.role(), row.certDate(), row.status(), row.submittedAt(), imageUrl,
-				row.participationId() == viewer.participationId(), row.judgedAt(), judge(row), row.rejectReason());
+				row.participationId() == viewer.participationId(), row.judgedAt(), judge(row), row.rejectReason(),
+				row.content());
 	}
 
 	/** 자동 승인은 판정자가 없다. 운영진은 역할만 보여 준다(Figma). */

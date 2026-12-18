@@ -21,7 +21,7 @@ public interface CertificationFeedStore {
 	 * @param liked 조회자가 좋아요를 눌렀는지
 	 */
 	record FeedRow(long certificationId, long participationId, String status, Instant submittedAt, String imageKey,
-			int likeCount, boolean liked) {}
+			int likeCount, boolean liked, String content) {}
 
 	/** 그 챌린지의 인증 한 건(모든 상태). 다른 챌린지의 인증이면 empty. 볼 수 있는지는 호출한 쪽이 판단한다. */
 	Optional<DetailRow> findDetail(long challengeId, long certificationId);
@@ -36,5 +36,5 @@ public interface CertificationFeedStore {
 	 */
 	record DetailRow(long certificationId, long participationId, LocalDate certDate, String status,
 			Instant submittedAt, String imageKey, Long judgedBy, boolean judgedByAdmin, String judgeRole,
-			String judgeNickname, Instant judgedAt, String rejectReason) {}
+			String judgeNickname, Instant judgedAt, String rejectReason, String content) {}
 }

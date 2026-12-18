@@ -25,7 +25,7 @@ class JdbcCertificationFeedStore implements CertificationFeedStore {
 	@Override
 	public List<FeedRow> find(long challengeId, LocalDate certDate, long viewerParticipationId, long viewerUserId) {
 		return jdbc.sql("""
-				SELECT c.id, c.participation_id, c.status, c.submitted_at, ci.image_key,
+				SELECT c.id, c.participation_id, c.status, c.submitted_at, ci.image_key, c.content,
 					(SELECT COUNT(*) FROM morak.certification_reaction r
 						WHERE r.certification_id = c.id AND r.reaction_type = 'LIKE') AS like_count,
 					EXISTS (SELECT 1 FROM morak.certification_reaction r
@@ -45,7 +45,7 @@ class JdbcCertificationFeedStore implements CertificationFeedStore {
 					LocalDateTime submittedAt = rs.getObject("submitted_at", LocalDateTime.class);
 					return new FeedRow(rs.getLong("id"), rs.getLong("participation_id"), rs.getString("status"),
 							submittedAt == null ? null : submittedAt.toInstant(ZoneOffset.UTC), rs.getString("image_key"),
-							rs.getInt("like_count"), rs.getBoolean("liked"));
+							rs.getInt("like_count"), rs.getBoolean("liked"), rs.getString("content"));
 				})
 				.list();
 	}
@@ -56,7 +56,7 @@ class JdbcCertificationFeedStore implements CertificationFeedStore {
 		return jdbc.sql("""
 				SELECT c.id, c.participation_id, c.cert_date, c.status, c.submitted_at, ci.image_key, c.judged_by,
 					ch.point_amount > 0 AS judged_by_admin, jp.role AS judge_role, ju.nickname AS judge_nickname,
-					c.judged_at, c.reject_reason
+					c.judged_at, c.reject_reason, c.content
 				FROM morak.certification c
 				JOIN morak.challenge ch ON ch.id = c.challenge_id
 				LEFT JOIN morak.certification_image ci ON ci.certification_id = c.id AND ci.sort_order = 0
@@ -70,7 +70,7 @@ class JdbcCertificationFeedStore implements CertificationFeedStore {
 						rs.getObject("cert_date", LocalDate.class), rs.getString("status"), instant(rs, "submitted_at"),
 						rs.getString("image_key"), rs.getObject("judged_by", Long.class), rs.getBoolean("judged_by_admin"),
 						rs.getString("judge_role"), rs.getString("judge_nickname"), instant(rs, "judged_at"),
-						rs.getString("reject_reason")))
+						rs.getString("reject_reason"), rs.getString("content")))
 				.optional();
 	}
 

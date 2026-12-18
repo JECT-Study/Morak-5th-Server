@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.morak.feature.certification.application.port.out.CertificationJudgeStore;
 import com.morak.feature.certification.application.port.out.CertificationJudgeStore.ApprovedDay;
 import com.morak.feature.certification.application.port.out.CertificationJudgeStore.PendingRow;
+import com.morak.feature.certification.application.port.out.CertificationJudgeStore.ProcessedRow;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -74,7 +75,7 @@ class CertificationJudgeStoreIntegrationTest {
 		insert(102L, "APPROVED", DUE, "k3");
 		insert(103L, "PENDING", BEFORE_DUE, "k4"); // 마감 지남
 
-		assertEquals(List.of(new PendingRow(pending, 100L, DAY, Instant.parse("2026-11-24T05:00:00Z"), DUE, "k1")),
+		assertEquals(List.of(new PendingRow(pending, 100L, DAY, Instant.parse("2026-11-24T05:00:00Z"), DUE, "k1", null)),
 				store.findPending(challengeId, BEFORE_DUE));
 	}
 
@@ -148,6 +149,43 @@ class CertificationJudgeStoreIntegrationTest {
 						.sorted(java.util.Comparator.comparing(ApprovedDay::certDate)).toList());
 		assertEquals(2L, jdbc.sql("SELECT count(*) FROM morak.certification WHERE cert_date = :day AND status = 'AUTO_APPROVED'")
 				.param("day", DAY).query(Long.class).single());
+	}
+
+	@Test
+	void findsProcessedLatestJudgedFirstWithContent() {
+		long approved = insert(100L, "APPROVED", DUE, "k1");
+		long auto = insert(101L, "AUTO_APPROVED", DUE, null);
+		long rejected = insert(102L, "REJECTED", DUE, null);
+		insert(103L, "PENDING", DUE, null);
+		insert(104L, "FAILED", null, null);
+		judged(approved, 1L, "2026-11-25T01:00:00Z", null);
+		judged(auto, null, "2026-11-25T03:00:00Z", null);
+		judged(rejected, 1L, "2026-11-25T02:00:00Z", "흐림");
+		jdbc.sql("UPDATE morak.certification SET content = '글' WHERE id = :id").param("id", approved).update();
+
+		assertEquals(List.of(
+				new ProcessedRow(auto, 101L, DAY, SUBMITTED_AT, "AUTO_APPROVED", null, at("2026-11-25T03:00:00Z"), null, null,
+						null),
+				new ProcessedRow(rejected, 102L, DAY, SUBMITTED_AT, "REJECTED", 1L, at("2026-11-25T02:00:00Z"), "흐림", null,
+						null),
+				new ProcessedRow(approved, 100L, DAY, SUBMITTED_AT, "APPROVED", 1L, at("2026-11-25T01:00:00Z"), null, "k1",
+						"글")),
+				store.findProcessed(challengeId));
+	}
+
+	private static final Instant SUBMITTED_AT = Instant.parse("2026-11-24T05:00:00Z");
+
+	private static Instant at(String instant) {
+		return Instant.parse(instant);
+	}
+
+	private void judged(long id, Long judgedBy, String judgedAt, String reason) {
+		jdbc.sql("UPDATE morak.certification SET judged_by = :by, judged_at = :at, reject_reason = :reason WHERE id = :id")
+				.param("by", judgedBy, java.sql.Types.BIGINT)
+				.param("at", LocalDateTime.ofInstant(Instant.parse(judgedAt), ZoneOffset.UTC))
+				.param("reason", reason, java.sql.Types.VARCHAR)
+				.param("id", id)
+				.update();
 	}
 
 	private long insert(long participationId, String status, Instant judgeDueAt, String imageKey) {

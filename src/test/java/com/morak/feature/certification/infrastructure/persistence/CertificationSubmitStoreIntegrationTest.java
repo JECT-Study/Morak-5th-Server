@@ -82,9 +82,11 @@ class CertificationSubmitStoreIntegrationTest {
 	void savesAPendingCertificationWithItsImageOncePerDay() {
 		assertFalse(store.exists(100L, DAY));
 
-		long id = store.save(challengeId, 100L, DAY, SUBMITTED, DUE, "certifications/1/a").orElseThrow();
+		long id = store.save(challengeId, 100L, DAY, SUBMITTED, DUE, "certifications/1/a", "글").orElseThrow();
 
 		assertTrue(store.exists(100L, DAY));
+		assertEquals("글", jdbc.sql("SELECT content FROM morak.certification WHERE id = :id").param("id", id)
+				.query(String.class).single());
 		var row = jdbc.sql("SELECT status, submitted_at, judge_due_at FROM morak.certification WHERE id = :id")
 				.param("id", id)
 				.query((rs, rowNum) -> List.of(rs.getString("status"),
@@ -95,16 +97,16 @@ class CertificationSubmitStoreIntegrationTest {
 		assertEquals(List.of("certifications/1/a"), imageKeys(id));
 
 		// 같은 참가자·날짜의 두 번째 저장은 아무것도 남기지 않는다.
-		assertTrue(store.save(challengeId, 100L, DAY, SUBMITTED, DUE, "certifications/1/b").isEmpty());
+		assertTrue(store.save(challengeId, 100L, DAY, SUBMITTED, DUE, "certifications/1/b", null).isEmpty());
 		assertEquals(1, jdbc.sql("SELECT COUNT(*) FROM morak.certification_image").query(Integer.class).single());
 		// 다음 날이나 다른 참가자는 따로 저장된다.
-		assertTrue(store.save(challengeId, 100L, DAY.plusDays(1), SUBMITTED, DUE, "certifications/1/c").isPresent());
-		assertTrue(store.save(challengeId, 101L, DAY, SUBMITTED, DUE, "certifications/1/d").isPresent());
+		assertTrue(store.save(challengeId, 100L, DAY.plusDays(1), SUBMITTED, DUE, "certifications/1/c", null).isPresent());
+		assertTrue(store.save(challengeId, 101L, DAY, SUBMITTED, DUE, "certifications/1/d", null).isPresent());
 	}
 
 	@Test
 	void adminReviewedCertificationsHaveNoJudgeDue() {
-		long id = store.save(challengeId, 100L, DAY, SUBMITTED, null, "certifications/1/a").orElseThrow();
+		long id = store.save(challengeId, 100L, DAY, SUBMITTED, null, "certifications/1/a", null).orElseThrow();
 
 		assertNull(jdbc.sql("SELECT judge_due_at FROM morak.certification WHERE id = :id")
 				.param("id", id)

@@ -13,7 +13,9 @@ public record CertificationFeed(LocalDate certDate, List<Item> items) {
 	 * @param mine 조회자 본인의 인증인지
 	 * @param likeCount 좋아요 수
 	 * @param liked 조회자가 좋아요를 눌렀는지
+	 * @param content 인증 글. 없으면 null
 	 */
 	public record Item(long certificationId, long userId, String nickname, String profileImageUrl, String role,
-			String status, Instant submittedAt, String imageUrl, boolean mine, int likeCount, boolean liked) {}
+			String status, Instant submittedAt, String imageUrl, boolean mine, int likeCount, boolean liked,
+			String content) {}
 }

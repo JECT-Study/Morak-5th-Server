@@ -123,7 +123,7 @@ class CertificationControllerTest {
 	@Test
 	void submitsDirectUploadAsJsonAndIssuesUploadUrls() throws Exception {
 		mvc.perform(post(SUBMIT).contentType(MediaType.APPLICATION_JSON)
-						.content("{\"certDate\":\"2026-12-03\",\"imageKey\":\"tmp/certifications/10/1/k\"}")
+						.content("{\"certDate\":\"2026-12-03\",\"imageKey\":\"tmp/certifications/10/1/k\",\"content\":\"글\"}")
 						.with(loggedIn(true)))
 				.andExpect(status().isCreated());
 		mvc.perform(post(SUBMIT + "/upload-url").with(loggedIn(true))).andExpect(status().isOk());
@@ -131,7 +131,7 @@ class CertificationControllerTest {
 						.with(loggedIn(true)))
 				.andExpect(status().isBadRequest());
 
-		verify(submitService).submitUploaded(1L, 10L, LocalDate.of(2026, 12, 3), "tmp/certifications/10/1/k");
+		verify(submitService).submitUploaded(1L, 10L, LocalDate.of(2026, 12, 3), "tmp/certifications/10/1/k", "글");
 		verify(submitService).issueUpload(1L, 10L);
 	}
 
@@ -140,10 +140,10 @@ class CertificationControllerTest {
 		byte[] bytes = new byte[SubmitCertificationService.MAX_IMAGE_BYTES];
 
 		mvc.perform(multipart(SUBMIT).file(new MockMultipartFile("image", "a.jpg", "image/jpeg", bytes))
-						.param("certDate", "2026-12-03").with(loggedIn(true)))
+						.param("certDate", "2026-12-03").param("content", "글").with(loggedIn(true)))
 				.andExpect(status().isCreated());
 
-		verify(submitService).submit(eq(1L), eq(10L), eq(LocalDate.of(2026, 12, 3)), aryEq(bytes));
+		verify(submitService).submit(eq(1L), eq(10L), eq(LocalDate.of(2026, 12, 3)), aryEq(bytes), eq("글"));
 	}
 
 	@Test
