@@ -19,6 +19,7 @@ import com.morak.feature.challenge.application.dto.result.MyChallengeItem;
 import com.morak.feature.challenge.application.port.out.ChallengeCertificationReader;
 import com.morak.feature.challenge.application.port.out.ChallengeCertificationReader.CertificationStats;
 import com.morak.feature.challenge.application.port.out.ChallengeCertificationReader.TodayPhoto;
+import com.morak.feature.challenge.application.port.out.ChallengeCertificationReader.TodayMember;
 import com.morak.feature.challenge.application.port.out.ChallengeCertificationReader.TodayTeam;
 import com.morak.feature.challenge.application.port.out.ChallengeParticipationReader;
 import com.morak.feature.challenge.application.port.out.ChallengeParticipationReader.MyParticipationRow;
@@ -128,7 +129,10 @@ class ReadMyChallengesServiceTest {
 				null)));
 		when(certifications.findStats(anyCollection(), any())).thenReturn(Map.of(11L, new CertificationStats(
 				new BigDecimal("60.0"),
-				new TodayTeam(2, 4, List.of(new TodayPhoto(7L, "https://storage.test/a", Instant.parse("2026-11-17T21:02:00Z")))),
+				new TodayTeam(2, 4, List.of(new TodayPhoto(7L, "https://storage.test/a", Instant.parse("2026-11-17T21:02:00Z"))),
+						List.of(new TodayMember(7L, "양파깡", null, "APPROVED", "https://storage.test/a",
+								Instant.parse("2026-11-17T21:02:00Z")), new TodayMember(8L, "혜진", null, "PENDING", null,
+								Instant.parse("2026-11-17T22:00:00Z")))),
 				null, 0)));
 		when(coverImages.urls(anyList())).thenReturn(Map.of());
 
@@ -145,6 +149,9 @@ class ReadMyChallengesServiceTest {
 		assertEquals(OffsetDateTime.parse("2026-11-18T06:02:00+09:00"), photo.submittedAt());
 		assertNull(item.myTodayStatus());
 		assertEquals(0, item.pendingJudgeCount());
+		var members = item.todayTeamCertifications().members();
+		assertEquals(List.of("APPROVED", "PENDING"), members.stream().map(MyChallengeItem.Member::status).toList());
+		assertEquals(OffsetDateTime.parse("2026-11-18T07:00:00+09:00"), members.get(1).submittedAt());
 	}
 
 	@Test

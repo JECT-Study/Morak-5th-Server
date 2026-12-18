@@ -38,8 +38,20 @@ public record MyChallengeItem(long participationId, long challengeId, String tit
 	 * @param certifiedCount 오늘 인증을 제출한 팀원 수
 	 * @param targetCount 오늘 인증해야 하는 팀원 수
 	 * @param photos 오늘 승인된 인증 사진. 제출 시각 순
+	 * @param members 오늘 인증해야 하는 팀원 전원(방장 먼저, 합류 순). 홈 카드 "인증 전·검수 중·인증 시각" 표시용
 	 */
-	public record TodayTeamCertifications(int certifiedCount, int targetCount, List<Photo> photos) {}
+	public record TodayTeamCertifications(int certifiedCount, int targetCount, List<Photo> photos,
+			List<Member> members) {}
+
+	/**
+	 * 팀원 한 명의 오늘 인증 상태. TODO(D-64): 값과 순서는 프론트와 확정 전 제안값이다.
+	 *
+	 * @param status NOT_SUBMITTED(인증 전) / PENDING(검수 중) / APPROVED(자동 승인 포함) / REJECTED
+	 * @param thumbnailUrl APPROVED일 때만 있다. 판정 전 사진은 피드처럼 보여 주지 않는다
+	 * @param submittedAt 제출 전이면 null. KST(+09:00)
+	 */
+	public record Member(long userId, String nickname, String profileImageUrl, String status, String thumbnailUrl,
+			OffsetDateTime submittedAt) {}
 
 	/** 인증 사진 한 장. submittedAt은 KST(+09:00)로 내려준다. */
 	public record Photo(long userId, String thumbnailUrl, OffsetDateTime submittedAt) {}

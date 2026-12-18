@@ -148,7 +148,11 @@ public class ReadMyChallengesService {
 				.map(photo -> new Photo(photo.userId(), photo.thumbnailUrl(),
 						photo.submittedAt().atZone(KST).toOffsetDateTime()))
 				.toList();
-		return new TodayTeamCertifications(team.certifiedCount(), team.targetCount(), photos);
+		List<MyChallengeItem.Member> members = team.members().stream()
+				.map(m -> new MyChallengeItem.Member(m.userId(), m.nickname(), m.profileImageUrl(), m.status(),
+						m.thumbnailUrl(), m.submittedAt() == null ? null : m.submittedAt().atZone(KST).toOffsetDateTime()))
+				.toList();
+		return new TodayTeamCertifications(team.certifiedCount(), team.targetCount(), photos, members);
 	}
 
 	/** 진행 일차(시작일 = 1일차). 진행 중·정산 대기에만 값이 있고 1일차~마지막 날 사이로 제한한다. */
