@@ -32,18 +32,19 @@ class JdbcCertificationSubmitStore implements CertificationSubmitStore {
 	@Override
 	@Transactional
 	public Optional<Long> save(long challengeId, long participationId, LocalDate certDate, Instant submittedAt,
-			Instant judgeDueAt, String imageKey) {
+			Instant judgeDueAt, String imageKey, String content) {
 		// 동시 제출은 uk_certification_participation_date가 막는다. 먼저 들어간 한 건만 남는다.
 		Optional<Long> id = jdbc.sql("""
 				INSERT INTO morak.certification
-					(challenge_id, participation_id, cert_date, status, submitted_at, judge_due_at, updated_at)
-				VALUES (:challengeId, :participationId, :certDate, 'PENDING', :submittedAt, :judgeDueAt, :submittedAt)
+					(challenge_id, participation_id, cert_date, content, status, submitted_at, judge_due_at, updated_at)
+				VALUES (:challengeId, :participationId, :certDate, :content, 'PENDING', :submittedAt, :judgeDueAt, :submittedAt)
 				ON CONFLICT (participation_id, cert_date) DO NOTHING
 				RETURNING id
 				""")
 				.param("challengeId", challengeId)
 				.param("participationId", participationId)
 				.param("certDate", certDate)
+				.param("content", content, java.sql.Types.VARCHAR)
 				.param("submittedAt", utc(submittedAt))
 				.param("judgeDueAt", judgeDueAt == null ? null : utc(judgeDueAt), java.sql.Types.TIMESTAMP)
 				.query(Long.class)

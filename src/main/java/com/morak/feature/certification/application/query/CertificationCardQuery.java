@@ -25,8 +25,19 @@ public interface CertificationCardQuery {
 	 */
 	record CardStats(BigDecimal teamAchievementRate, TodayTeam todayTeam, String myTodayStatus, int pendingJudgeCount) {}
 
-	/** @param photos 오늘 승인된 인증 사진. 제출 시각 순 */
-	record TodayTeam(int certifiedCount, int targetCount, List<TodayPhoto> photos) {}
+	/**
+	 * @param photos 오늘 승인된 인증 사진. 제출 시각 순
+	 * @param members 오늘 인증 의무가 있는 팀원 전원(방장 먼저, 합류 순)
+	 */
+	record TodayTeam(int certifiedCount, int targetCount, List<TodayPhoto> photos, List<TodayMember> members) {}
+
+	/**
+	 * @param status NOT_SUBMITTED / PENDING(검수 중) / APPROVED(자동 승인 포함) / REJECTED
+	 * @param thumbnailUrl 승인된 인증의 서명된 주소. 그 밖에는 null(다른 팀원의 판정 전 사진은 보여 주지 않는다)
+	 * @param submittedAt 제출 전이면 null
+	 */
+	record TodayMember(long userId, String nickname, String profileImageUrl, String status, String thumbnailUrl,
+			Instant submittedAt) {}
 
 	/** @param thumbnailUrl 서명된 주소. 만들 수 없으면 null */
 	record TodayPhoto(long userId, String thumbnailUrl, Instant submittedAt) {}

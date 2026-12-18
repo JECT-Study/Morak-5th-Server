@@ -84,9 +84,9 @@ class CertificationFeedStoreIntegrationTest {
 		List<FeedRow> rows = store.find(challengeId, DAY, ME, ME_USER);
 
 		assertEquals(List.of(
-				new FeedRow(otherAuto, OTHER + 1, "AUTO_APPROVED", Instant.parse("2026-11-24T03:00:00Z"), "o2", 0, false),
-				new FeedRow(otherApproved, OTHER, "APPROVED", Instant.parse("2026-11-24T05:00:00Z"), "o1", 0, false),
-				new FeedRow(minePending, ME, "PENDING", Instant.parse("2026-11-24T06:00:00Z"), "m1", 0, false)), rows);
+				new FeedRow(otherAuto, OTHER + 1, "AUTO_APPROVED", Instant.parse("2026-11-24T03:00:00Z"), "o2", 0, false, null),
+				new FeedRow(otherApproved, OTHER, "APPROVED", Instant.parse("2026-11-24T05:00:00Z"), "o1", 0, false, null),
+				new FeedRow(minePending, ME, "PENDING", Instant.parse("2026-11-24T06:00:00Z"), "m1", 0, false, null)), rows);
 	}
 
 	@Test
@@ -94,7 +94,7 @@ class CertificationFeedStoreIntegrationTest {
 		long mineRejected = insert(ME, "REJECTED", "2026-11-24T06:00:00Z", "m1");
 		insertOn(DAY.plusDays(1), ME, "FAILED", null, null);
 
-		assertEquals(List.of(new FeedRow(mineRejected, ME, "REJECTED", Instant.parse("2026-11-24T06:00:00Z"), "m1", 0, false)),
+		assertEquals(List.of(new FeedRow(mineRejected, ME, "REJECTED", Instant.parse("2026-11-24T06:00:00Z"), "m1", 0, false, null)),
 				store.find(challengeId, DAY, ME, ME_USER));
 		assertEquals(List.of(), store.find(challengeId, DAY.plusDays(1), ME, ME_USER));
 	}
@@ -116,8 +116,8 @@ class CertificationFeedStoreIntegrationTest {
 		likes.like(notLiked, 901L, NOW);
 
 		assertEquals(List.of(
-				new FeedRow(liked, OTHER, "APPROVED", Instant.parse("2026-11-24T05:00:00Z"), "o1", 2, true),
-				new FeedRow(notLiked, OTHER + 1, "APPROVED", Instant.parse("2026-11-24T06:00:00Z"), "o2", 1, false)),
+				new FeedRow(liked, OTHER, "APPROVED", Instant.parse("2026-11-24T05:00:00Z"), "o1", 2, true, null),
+				new FeedRow(notLiked, OTHER + 1, "APPROVED", Instant.parse("2026-11-24T06:00:00Z"), "o2", 1, false, null)),
 				store.find(challengeId, DAY, ME, ME_USER));
 	}
 
@@ -157,7 +157,7 @@ class CertificationFeedStoreIntegrationTest {
 				.param("judge", judge).param("at", LocalDateTime.of(2026, 11, 24, 5, 0)).param("id", id).update();
 
 		assertEquals(Optional.of(new DetailRow(id, ME, DAY, "REJECTED", Instant.parse("2026-11-24T01:00:00Z"), "m1", judge,
-				false, "HOST", "판정방장", Instant.parse("2026-11-24T05:00:00Z"), "흐림")),
+				false, "HOST", "판정방장", Instant.parse("2026-11-24T05:00:00Z"), "흐림", null)),
 				store.findDetail(challengeId, id));
 		assertEquals(Optional.empty(), store.findDetail(challengeId + 1, id));
 	}
@@ -166,7 +166,7 @@ class CertificationFeedStoreIntegrationTest {
 	void detailOfAMissedDayHasNoPhotoOrJudge() {
 		long id = insert(ME, "FAILED", null, null);
 
-		assertEquals(Optional.of(new DetailRow(id, ME, DAY, "FAILED", null, null, null, false, null, null, null, null)),
+		assertEquals(Optional.of(new DetailRow(id, ME, DAY, "FAILED", null, null, null, false, null, null, null, null, null)),
 				store.findDetail(challengeId, id));
 	}
 

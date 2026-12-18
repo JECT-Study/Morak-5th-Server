@@ -146,7 +146,8 @@ public class CertificationController {
 		return ResponseEntity.status(HttpStatus.CREATED)
 				.cacheControl(CacheControl.noStore())
 				.body(ApiResponse.success(
-						service.submitUploaded(user.userId().value(), challengeId, request.certDate(), request.imageKey())));
+						service.submitUploaded(user.userId().value(), challengeId, request.certDate(), request.imageKey(),
+								request.content())));
 	}
 
 	@PostMapping(path = "/challenges/{challengeId}/certifications", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
@@ -167,7 +168,8 @@ public class CertificationController {
 			@PathVariable long challengeId,
 			@Parameter(description = "인증하려는 날짜(KST, yyyy-MM-dd). 인증하기를 누른 날짜") @RequestParam
 					@DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate certDate,
-			@RequestPart("image") List<MultipartFile> images) {
+			@RequestPart("image") List<MultipartFile> images,
+			@Parameter(description = "인증 글(선택, 500자 이하)") @RequestParam(required = false) String content) {
 		if (images.size() != 1) {
 			throw new BusinessException(CertificationErrorCode.INVALID_IMAGE);
 		}
@@ -178,7 +180,7 @@ public class CertificationController {
 		try {
 			return ResponseEntity.status(HttpStatus.CREATED)
 					.cacheControl(CacheControl.noStore())
-					.body(ApiResponse.success(service.submit(user.userId().value(), challengeId, certDate, image.getBytes())));
+					.body(ApiResponse.success(service.submit(user.userId().value(), challengeId, certDate, image.getBytes(), content)));
 		} catch (IOException exception) {
 			throw new BusinessException(CertificationErrorCode.INVALID_IMAGE);
 		}

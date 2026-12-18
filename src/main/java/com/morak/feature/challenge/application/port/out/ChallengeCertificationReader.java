@@ -41,8 +41,13 @@ public interface ChallengeCertificationReader {
 	 * @param certifiedCount 오늘 인증을 제출한 팀원 수
 	 * @param targetCount 오늘 인증 의무가 있는 팀원 수
 	 * @param photos 오늘 승인된 인증의 대표 사진. 제출 시각 순
+	 * @param members 오늘 인증 의무가 있는 팀원 전원과 오늘 상태(방장 먼저, 합류 순)
 	 */
-	record TodayTeam(int certifiedCount, int targetCount, List<TodayPhoto> photos) {}
+	record TodayTeam(int certifiedCount, int targetCount, List<TodayPhoto> photos, List<TodayMember> members) {}
+
+	/** @param status NOT_SUBMITTED / PENDING / APPROVED / REJECTED. thumbnailUrl은 APPROVED일 때만 있다 */
+	record TodayMember(long userId, String nickname, String profileImageUrl, String status, String thumbnailUrl,
+			Instant submittedAt) {}
 
 	/** 오늘 인증 사진 한 장. thumbnailUrl은 바로 내려줄 수 있는 서명된 주소다. */
 	record TodayPhoto(long userId, String thumbnailUrl, Instant submittedAt) {}

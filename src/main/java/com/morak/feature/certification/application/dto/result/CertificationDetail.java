@@ -13,10 +13,11 @@ import java.time.LocalDate;
  * @param judgedAt 판정·자동 승인 시각. 판정 전이면 null
  * @param judge 판정한 사람. 판정 전·자동 승인·미제출이면 null
  * @param rejectReason 거절 사유. 거절된 본인 인증에만 있다
+ * @param content 인증 글. 없으면 null
  */
 public record CertificationDetail(long certificationId, long userId, String nickname, String profileImageUrl,
 		String role, LocalDate certDate, String status, Instant submittedAt, String imageUrl, boolean mine,
-		Instant judgedAt, Judge judge, String rejectReason) {
+		Instant judgedAt, Judge judge, String rejectReason, String content) {
 
 	/**
 	 * 운영진이 판정했으면 role만 ADMIN이고 userId·nickname은 null이다(Figma에 운영진 닉네임 없음).

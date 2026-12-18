@@ -55,8 +55,8 @@ class ReadCertificationFeedServiceTest {
 		Instant first = Instant.parse("2026-11-25T01:00:00Z");
 		Instant second = Instant.parse("2026-11-25T02:00:00Z");
 		when(store.find(CHALLENGE, TODAY_KST, ME, USER)).thenReturn(List.of(
-				new FeedRow(1L, TEAMMATE, "APPROVED", first, "k1", 3, true),
-				new FeedRow(2L, ME, "PENDING", second, "k2", 0, false)));
+				new FeedRow(1L, TEAMMATE, "APPROVED", first, "k1", 3, true, null),
+				new FeedRow(2L, ME, "PENDING", second, "k2", 0, false, null)));
 		when(targets.findSubmitters(List.of(TEAMMATE, ME))).thenReturn(Map.of(
 				TEAMMATE, new Submitter(8L, "MEMBER", "팀원", "https://p/8"),
 				ME, new Submitter(USER, "HOST", "나", null)));
@@ -68,8 +68,8 @@ class ReadCertificationFeedServiceTest {
 		assertEquals(TODAY_KST, feed.certDate());
 		assertEquals(List.of(
 				new CertificationFeed.Item(1L, 8L, "팀원", "https://p/8", "MEMBER", "APPROVED", first,
-						"https://signed/k1", false, 3, true),
-				new CertificationFeed.Item(2L, USER, "나", null, "HOST", "PENDING", second, null, true, 0, false)),
+						"https://signed/k1", false, 3, true, null),
+				new CertificationFeed.Item(2L, USER, "나", null, "HOST", "PENDING", second, null, true, 0, false, null)),
 				feed.items());
 	}
 
@@ -138,7 +138,7 @@ class ReadCertificationFeedServiceTest {
 		when(targets.challengeExists(CHALLENGE)).thenReturn(true);
 		when(targets.findViewer(CHALLENGE, USER)).thenReturn(Optional.of(new Viewer(ME, "ACTIVE")));
 		when(store.find(CHALLENGE, TODAY_KST, ME, USER)).thenReturn(
-				List.of(new FeedRow(1L, TEAMMATE, "APPROVED", Instant.EPOCH, null, 0, false)));
+				List.of(new FeedRow(1L, TEAMMATE, "APPROVED", Instant.EPOCH, null, 0, false, null)));
 		when(targets.findSubmitters(List.of(TEAMMATE))).thenReturn(Map.of());
 		when(urls.resolveByKey(List.of())).thenReturn(Map.of());
 
@@ -151,14 +151,14 @@ class ReadCertificationFeedServiceTest {
 		Instant judged = Instant.parse("2026-11-24T05:00:00Z");
 		givenViewer();
 		when(store.findDetail(CHALLENGE, 1L)).thenReturn(Optional.of(new DetailRow(1L, ME, TODAY_KST, "REJECTED",
-				submitted, "k1", 8L, false, "HOST", "방장", judged, "사진이 흐려요")));
+				submitted, "k1", 8L, false, "HOST", "방장", judged, "사진이 흐려요", "글")));
 		when(targets.findSubmitters(List.of(ME))).thenReturn(Map.of(ME, new Submitter(USER, "MEMBER", "나", null)));
 		when(urls.resolveByKey(List.of("k1"))).thenReturn(Map.of("k1", "https://signed/k1"));
 
 		CertificationDetail detail = service.readDetail(USER, CHALLENGE, 1L);
 
 		assertEquals(new CertificationDetail(1L, USER, "나", null, "MEMBER", TODAY_KST, "REJECTED", submitted,
-				"https://signed/k1", true, judged, new CertificationDetail.Judge(8L, "방장", "HOST"), "사진이 흐려요"), detail);
+				"https://signed/k1", true, judged, new CertificationDetail.Judge(8L, "방장", "HOST"), "사진이 흐려요", "글"), detail);
 	}
 
 	@ParameterizedTest
@@ -166,7 +166,7 @@ class ReadCertificationFeedServiceTest {
 	void detailOfATeammatesUnapprovedCertificationIsNotFound(String status) {
 		givenViewer();
 		when(store.findDetail(CHALLENGE, 1L)).thenReturn(Optional.of(
-				new DetailRow(1L, TEAMMATE, TODAY_KST, status, null, null, null, false, null, null, null, null)));
+				new DetailRow(1L, TEAMMATE, TODAY_KST, status, null, null, null, false, null, null, null, null, null)));
 
 		BusinessException exception = assertThrows(BusinessException.class, () -> service.readDetail(USER, CHALLENGE, 1L));
 
@@ -196,11 +196,11 @@ class ReadCertificationFeedServiceTest {
 	@Test
 	void judgeIsNullForAutoApprovalAndRoleOnlyForAdmins() {
 		assertNull(ReadCertificationFeedService.judge(
-				new DetailRow(1L, ME, TODAY_KST, "AUTO_APPROVED", null, null, null, false, null, null, Instant.EPOCH, null)));
+				new DetailRow(1L, ME, TODAY_KST, "AUTO_APPROVED", null, null, null, false, null, null, Instant.EPOCH, null, null)));
 		assertNull(ReadCertificationFeedService.judge(
-				new DetailRow(1L, ME, TODAY_KST, "PENDING", null, null, null, true, null, null, null, null)));
+				new DetailRow(1L, ME, TODAY_KST, "PENDING", null, null, null, true, null, null, null, null, null)));
 		assertEquals(new CertificationDetail.Judge(null, null, "ADMIN"), ReadCertificationFeedService.judge(
-				new DetailRow(1L, ME, TODAY_KST, "APPROVED", null, null, 9L, true, "MEMBER", "운영자", Instant.EPOCH, null)));
+				new DetailRow(1L, ME, TODAY_KST, "APPROVED", null, null, 9L, true, "MEMBER", "운영자", Instant.EPOCH, null, null)));
 	}
 
 	private void givenViewer() {

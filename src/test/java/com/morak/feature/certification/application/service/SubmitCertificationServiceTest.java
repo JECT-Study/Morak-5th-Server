@@ -70,15 +70,15 @@ class SubmitCertificationServiceTest {
 	void savesTodayInKstUntilTheLastSecond() {
 		inProgress(0);
 		active();
-		when(store.save(anyLong(), anyLong(), any(), any(), any(), anyString())).thenReturn(Optional.of(1L));
+		when(store.save(anyLong(), anyLong(), any(), any(), any(), anyString(), any())).thenReturn(Optional.of(1L));
 		when(urls.resolve(any())).thenReturn(List.of("https://img/1"));
 
-		SubmittedCertification result = service(LAST_SECOND).submit(USER, CHALLENGE, DAY, PNG);
+		SubmittedCertification result = service(LAST_SECOND).submit(USER, CHALLENGE, DAY, PNG, null);
 
 		assertEquals(new SubmittedCertification(1L, DAY, "PENDING", LAST_SECOND, "https://img/1"), result);
 		verify(storage).upload(startsWith("certifications/10/"), eq(PNG), eq("image/png"));
 		verify(store).save(eq(CHALLENGE), eq(PARTICIPATION), eq(DAY), eq(LAST_SECOND), eq(NEXT_NOON_KST),
-				startsWith("certifications/10/"));
+				startsWith("certifications/10/"), isNull());
 	}
 
 	@Test
@@ -86,14 +86,34 @@ class SubmitCertificationServiceTest {
 		Instant midnight = Instant.parse("2026-11-24T15:00:00Z");
 		inProgress(1_000);
 		active();
-		when(store.save(anyLong(), anyLong(), any(), any(), any(), anyString())).thenReturn(Optional.of(2L));
+		when(store.save(anyLong(), anyLong(), any(), any(), any(), anyString(), any())).thenReturn(Optional.of(2L));
 		when(urls.resolve(any())).thenReturn(List.of());
 
-		SubmittedCertification result = service(midnight).submit(USER, CHALLENGE, DAY.plusDays(1), PNG);
+		SubmittedCertification result = service(midnight).submit(USER, CHALLENGE, DAY.plusDays(1), PNG, null);
 
 		assertEquals(DAY.plusDays(1), result.certDate());
 		assertNull(result.imageUrl());
-		verify(store).save(eq(CHALLENGE), eq(PARTICIPATION), eq(DAY.plusDays(1)), eq(midnight), isNull(), anyString());
+		verify(store).save(eq(CHALLENGE), eq(PARTICIPATION), eq(DAY.plusDays(1)), eq(midnight), isNull(), anyString(), isNull());
+	}
+
+	@Test
+	void savesStrippedContentAndRejectsOver500CodePoints() {
+		inProgress(0);
+		active();
+		when(store.save(anyLong(), anyLong(), any(), any(), any(), anyString(), any())).thenReturn(Optional.of(1L));
+		when(urls.resolve(any())).thenReturn(List.of());
+
+		service(LAST_SECOND).submit(USER, CHALLENGE, DAY, PNG, "  오늘도 일찍 일어났어요 ");
+
+		verify(store).save(anyLong(), anyLong(), any(), any(), any(), anyString(), eq("오늘도 일찍 일어났어요"));
+		assertNull(SubmitCertificationService.content("   "));
+		// Postgres는 NUL을 저장하지 못한다.
+		assertEquals("오늘완료", SubmitCertificationService.content("오늘\u0000완료"));
+		assertNull(SubmitCertificationService.content("\u0000 "));
+		assertEquals("😀".repeat(500), SubmitCertificationService.content("😀".repeat(500)));
+		assertError(CertificationErrorCode.CONTENT_TOO_LONG,
+				() -> service(LAST_SECOND).submit(USER, CHALLENGE, DAY, PNG, "가".repeat(501)));
+		verify(storage).upload(anyString(), any(), anyString());
 	}
 
 	@Test
@@ -103,11 +123,11 @@ class SubmitCertificationServiceTest {
 		Instant justAfterMidnight = Instant.parse("2026-11-24T15:00:03Z");
 
 		// 23:59:58에 24일 인증으로 보냈는데 00:00:03에 다 받은 요청, 그리고 앱 시계가 앞선 요청
-		assertError(CertificationErrorCode.DATE_MISMATCH, () -> service(justAfterMidnight).submit(USER, CHALLENGE, DAY, PNG));
+		assertError(CertificationErrorCode.DATE_MISMATCH, () -> service(justAfterMidnight).submit(USER, CHALLENGE, DAY, PNG, null));
 		assertError(CertificationErrorCode.DATE_MISMATCH,
-				() -> service(LAST_SECOND).submit(USER, CHALLENGE, DAY.plusDays(1), PNG));
+				() -> service(LAST_SECOND).submit(USER, CHALLENGE, DAY.plusDays(1), PNG, null));
 		verifyNoInteractions(storage);
-		verify(store, never()).save(anyLong(), anyLong(), any(), any(), any(), anyString());
+		verify(store, never()).save(anyLong(), anyLong(), any(), any(), any(), anyString(), any());
 	}
 
 	@Test
@@ -152,7 +172,7 @@ class SubmitCertificationServiceTest {
 	void concurrentDuplicateRemovesTheUploadedImage() {
 		inProgress(0);
 		active();
-		when(store.save(anyLong(), anyLong(), any(), any(), any(), anyString())).thenReturn(Optional.empty());
+		when(store.save(anyLong(), anyLong(), any(), any(), any(), anyString(), any())).thenReturn(Optional.empty());
 
 		assertError(CertificationErrorCode.ALREADY_SUBMITTED, this::submit);
 		verify(storage).delete(startsWith("certifications/10/"));
@@ -162,7 +182,7 @@ class SubmitCertificationServiceTest {
 	void saveFailureRemovesTheUploadedImageEvenIfCleanupFails() {
 		inProgress(0);
 		active();
-		when(store.save(anyLong(), anyLong(), any(), any(), any(), anyString()))
+		when(store.save(anyLong(), anyLong(), any(), any(), any(), anyString(), any()))
 				.thenThrow(new IllegalStateException("db"));
 		doThrow(new RuntimeException("storage")).when(storage).delete(anyString());
 
@@ -176,14 +196,14 @@ class SubmitCertificationServiceTest {
 		inProgress(0);
 		active();
 		SubmitCertificationService service = service(LAST_SECOND);
-		assertError(CertificationErrorCode.INVALID_IMAGE, () -> service.submit(USER, CHALLENGE, DAY, "not an image".getBytes()));
+		assertError(CertificationErrorCode.INVALID_IMAGE, () -> service.submit(USER, CHALLENGE, DAY, "not an image".getBytes(), null));
 		assertError(CertificationErrorCode.IMAGE_TOO_LARGE,
-				() -> service.submit(USER, CHALLENGE, DAY, new byte[SubmitCertificationService.MAX_IMAGE_BYTES + 1]));
+				() -> service.submit(USER, CHALLENGE, DAY, new byte[SubmitCertificationService.MAX_IMAGE_BYTES + 1], null));
 		SubmitCertificationService noStorage = new SubmitCertificationService(
 				targets, store, Optional.empty(), urls, Clock.fixed(LAST_SECOND, ZoneOffset.UTC), limiter);
-		assertError(CertificationErrorCode.IMAGE_STORAGE_UNAVAILABLE, () -> noStorage.submit(USER, CHALLENGE, DAY, PNG));
+		assertError(CertificationErrorCode.IMAGE_STORAGE_UNAVAILABLE, () -> noStorage.submit(USER, CHALLENGE, DAY, PNG, null));
 		verifyNoInteractions(storage);
-		verify(store, never()).save(anyLong(), anyLong(), any(), any(), any(), anyString());
+		verify(store, never()).save(anyLong(), anyLong(), any(), any(), any(), anyString(), any());
 	}
 
 	@Test
@@ -193,13 +213,13 @@ class SubmitCertificationServiceTest {
 		String tmpKey = "tmp/certifications/10/7/0b9c5f8e-1d2a-4c3b-8e7f-6a5b4c3d2e1f";
 		when(storage.read(tmpKey)).thenReturn(Optional.of(new StoredObject(PNG, PNG.length, "image/png")));
 		when(storage.move(tmpKey, "certifications/10/0b9c5f8e-1d2a-4c3b-8e7f-6a5b4c3d2e1f")).thenReturn(true);
-		when(store.save(anyLong(), anyLong(), any(), any(), any(), anyString())).thenReturn(Optional.of(3L));
+		when(store.save(anyLong(), anyLong(), any(), any(), any(), anyString(), any())).thenReturn(Optional.of(3L));
 		when(urls.resolve(any())).thenReturn(List.of());
 
-		service(LAST_SECOND).submitUploaded(USER, CHALLENGE, DAY, tmpKey);
+		service(LAST_SECOND).submitUploaded(USER, CHALLENGE, DAY, tmpKey, null);
 
 		verify(store).save(eq(CHALLENGE), eq(PARTICIPATION), eq(DAY), eq(LAST_SECOND), eq(NEXT_NOON_KST),
-				eq("certifications/10/0b9c5f8e-1d2a-4c3b-8e7f-6a5b4c3d2e1f"));
+				eq("certifications/10/0b9c5f8e-1d2a-4c3b-8e7f-6a5b4c3d2e1f"), isNull());
 	}
 
 	@Test
@@ -207,11 +227,11 @@ class SubmitCertificationServiceTest {
 		inProgress(0);
 		active();
 		assertError(CertificationErrorCode.INVALID_IMAGE, () -> service(LAST_SECOND)
-				.submitUploaded(USER, CHALLENGE, DAY, "tmp/certifications/10/8/0b9c5f8e-1d2a-4c3b-8e7f-6a5b4c3d2e1f"));
+				.submitUploaded(USER, CHALLENGE, DAY, "tmp/certifications/10/8/0b9c5f8e-1d2a-4c3b-8e7f-6a5b4c3d2e1f", null));
 
 		when(store.exists(PARTICIPATION, DAY)).thenReturn(true);
 		assertError(CertificationErrorCode.ALREADY_SUBMITTED, () -> service(LAST_SECOND)
-				.submitUploaded(USER, CHALLENGE, DAY, "tmp/certifications/10/7/0b9c5f8e-1d2a-4c3b-8e7f-6a5b4c3d2e1f"));
+				.submitUploaded(USER, CHALLENGE, DAY, "tmp/certifications/10/7/0b9c5f8e-1d2a-4c3b-8e7f-6a5b4c3d2e1f", null));
 		verifyNoInteractions(storage);
 	}
 
@@ -245,7 +265,7 @@ class SubmitCertificationServiceTest {
 	}
 
 	private void submit() {
-		service(LAST_SECOND).submit(USER, CHALLENGE, DAY, PNG);
+		service(LAST_SECOND).submit(USER, CHALLENGE, DAY, PNG, null);
 	}
 
 	private static byte[] png() {

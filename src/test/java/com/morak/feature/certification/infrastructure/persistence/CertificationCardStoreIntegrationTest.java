@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.morak.feature.certification.application.port.out.CertificationCardStore;
 import com.morak.feature.certification.application.port.out.CertificationCardStore.CardRow;
+import com.morak.feature.certification.application.port.out.CertificationCardStore.MemberRow;
 import com.morak.feature.certification.application.port.out.CertificationCardStore.PhotoRow;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -135,6 +136,12 @@ class CertificationCardStoreIntegrationTest {
 
 		assertEquals(List.of(new PhotoRow(challenge, userOf(member), "member-today",
 				Instant.parse("2026-11-03T01:00:00Z"))), store.findApprovedPhotos(List.of(challenge), today));
+		// 퇴장자는 빠지고, 방장 먼저 합류 순. 인증 전이면 status null
+		assertEquals(List.of(
+				new MemberRow(challenge, host, "PENDING", null, Instant.parse("2026-11-03T00:30:00Z")),
+				new MemberRow(challenge, deputy, null, null, null),
+				new MemberRow(challenge, member, "APPROVED", "member-today", Instant.parse("2026-11-03T01:00:00Z"))),
+				store.findTodayMembers(List.of(challenge), today));
 	}
 
 	@Test

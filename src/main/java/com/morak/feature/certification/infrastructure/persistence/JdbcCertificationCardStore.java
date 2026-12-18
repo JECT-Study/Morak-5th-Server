@@ -72,6 +72,26 @@ class JdbcCertificationCardStore implements CertificationCardStore {
 	}
 
 	@Override
+	public List<MemberRow> findTodayMembers(Collection<Long> challengeIds, LocalDate today) {
+		return jdbc.sql("""
+				SELECT p.challenge_id, p.id, c.status, ci.image_key, c.submitted_at
+				FROM morak.participation p
+				LEFT JOIN morak.certification c ON c.participation_id = p.id AND c.cert_date = :today
+				LEFT JOIN morak.certification_image ci ON ci.certification_id = c.id AND ci.sort_order = 0
+				WHERE p.challenge_id IN (:challengeIds) AND p.status = 'ACTIVE'
+				ORDER BY p.challenge_id, p.role = 'HOST' DESC, p.joined_at, p.id
+				""")
+				.param("challengeIds", challengeIds)
+				.param("today", today)
+				.query((rs, rowNum) -> {
+					LocalDateTime submittedAt = rs.getObject("submitted_at", LocalDateTime.class);
+					return new MemberRow(rs.getLong("challenge_id"), rs.getLong("id"), rs.getString("status"),
+							rs.getString("image_key"), submittedAt == null ? null : submittedAt.toInstant(ZoneOffset.UTC));
+				})
+				.list();
+	}
+
+	@Override
 	public List<PhotoRow> findApprovedPhotos(Collection<Long> challengeIds, LocalDate today) {
 		return jdbc.sql("""
 				SELECT c.challenge_id, p.user_id, ci.image_key, c.submitted_at

@@ -28,7 +28,7 @@ class JdbcCertificationJudgeStore implements CertificationJudgeStore {
 	@Override
 	public List<PendingRow> findPending(long challengeId, Instant now) {
 		return jdbc.sql("""
-				SELECT c.id, c.participation_id, c.cert_date, c.submitted_at, c.judge_due_at, ci.image_key
+				SELECT c.id, c.participation_id, c.cert_date, c.submitted_at, c.judge_due_at, ci.image_key, c.content
 				FROM morak.certification c
 				LEFT JOIN morak.certification_image ci ON ci.certification_id = c.id AND ci.sort_order = 0
 				WHERE c.challenge_id = :challengeId AND c.status = 'PENDING' AND c.judge_due_at > :now
@@ -38,7 +38,25 @@ class JdbcCertificationJudgeStore implements CertificationJudgeStore {
 				.param("now", utc(now))
 				.query((rs, rowNum) -> new PendingRow(rs.getLong("id"), rs.getLong("participation_id"),
 						rs.getObject("cert_date", LocalDate.class), instant(rs, "submitted_at"),
-						instant(rs, "judge_due_at"), rs.getString("image_key")))
+						instant(rs, "judge_due_at"), rs.getString("image_key"), rs.getString("content")))
+				.list();
+	}
+
+	@Override
+	public List<ProcessedRow> findProcessed(long challengeId) {
+		return jdbc.sql("""
+				SELECT c.id, c.participation_id, c.cert_date, c.submitted_at, c.status, c.judged_by, c.judged_at,
+					c.reject_reason, ci.image_key, c.content
+				FROM morak.certification c
+				LEFT JOIN morak.certification_image ci ON ci.certification_id = c.id AND ci.sort_order = 0
+				WHERE c.challenge_id = :challengeId AND c.status IN ('APPROVED', 'AUTO_APPROVED', 'REJECTED')
+				ORDER BY c.judged_at DESC, c.id DESC
+				""")
+				.param("challengeId", challengeId)
+				.query((rs, rowNum) -> new ProcessedRow(rs.getLong("id"), rs.getLong("participation_id"),
+						rs.getObject("cert_date", LocalDate.class), instant(rs, "submitted_at"), rs.getString("status"),
+						rs.getObject("judged_by", Long.class), instant(rs, "judged_at"), rs.getString("reject_reason"),
+						rs.getString("image_key"), rs.getString("content")))
 				.list();
 	}
 

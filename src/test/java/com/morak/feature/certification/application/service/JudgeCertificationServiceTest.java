@@ -20,6 +20,8 @@ import com.morak.feature.certification.application.port.out.CertificationJudgeNo
 import com.morak.feature.certification.application.port.out.CertificationJudgeStore;
 import com.morak.feature.certification.application.port.out.CertificationJudgeStore.JudgeRow;
 import com.morak.feature.certification.application.port.out.CertificationJudgeStore.PendingRow;
+import com.morak.feature.certification.application.port.out.CertificationJudgeStore.ProcessedRow;
+import com.morak.feature.certification.application.dto.result.ProcessedJudgment;
 import com.morak.feature.certification.application.port.out.CertificationJudgeTargets;
 import com.morak.feature.certification.application.port.out.CertificationJudgeTargets.Challenge;
 import com.morak.feature.certification.application.port.out.CertificationJudgeTargets.Member;
@@ -95,12 +97,41 @@ class JudgeCertificationServiceTest {
 	}
 
 	@Test
+	void processedHasWhatIJudgedAndAutoApprovalsIWasDueFor() {
+		when(store.findProcessed(CHALLENGE)).thenReturn(List.of(
+				processed(11L, HOST, "AUTO_APPROVED", null),
+				processed(12L, MEMBER, "APPROVED", HOST.userId()),
+				processed(13L, MEMBER2, "REJECTED", HOST.userId()),
+				processed(14L, MEMBER, "AUTO_APPROVED", null),
+				processed(15L, DEPUTY, "APPROVED", 99L))); // 이전 방장이 판정
+
+		assertEquals(List.of(12L, 13L, 14L), service.processed(HOST.userId(), CHALLENGE).stream()
+				.map(ProcessedJudgment::certificationId).toList());
+		assertEquals(List.of(11L), service.processed(DEPUTY.userId(), CHALLENGE).stream()
+				.map(ProcessedJudgment::certificationId).toList());
+		assertEquals(List.of(), service.processed(MEMBER.userId(), CHALLENGE));
+		challenge(1000);
+		assertEquals(List.of(), service.processed(HOST.userId(), CHALLENGE));
+	}
+
+	@Test
+	void processedStaysVisibleAfterTheChallengeIsCompletedButJudgingDoesNot() {
+		Member completedHost = new Member(100L, 1L, "HOST", "COMPLETED");
+		members = List.of(completedHost, DEPUTY, MEMBER, MEMBER2);
+		when(store.findProcessed(CHALLENGE)).thenReturn(List.of(processed(12L, MEMBER, "APPROVED", HOST.userId())));
+
+		assertEquals(List.of(12L), service.processed(HOST.userId(), CHALLENGE).stream()
+				.map(ProcessedJudgment::certificationId).toList());
+		assertError(CertificationErrorCode.NOT_JUDGE, () -> service.pending(HOST.userId(), CHALLENGE));
+	}
+
+	@Test
 	void listFillsProfileAndSignedImage() {
 		when(targets.findProfiles(List.of(HOST.userId()))).thenReturn(Map.of(HOST.userId(), new Profile("방장", "p")));
 		when(urls.resolveByKey(List.of("k1"))).thenReturn(Map.of("k1", "https://signed/k1"));
 
 		assertEquals(List.of(new PendingJudgment(1L, HOST.userId(), "방장", "p", "HOST", DAY, NOW.minusSeconds(60), DUE,
-				"https://signed/k1")), service.pending(DEPUTY.userId(), CHALLENGE));
+				"https://signed/k1", null)), service.pending(DEPUTY.userId(), CHALLENGE));
 	}
 
 	@Test
@@ -224,7 +255,12 @@ class JudgeCertificationServiceTest {
 	}
 
 	private static PendingRow pending(long id, Member submitter) {
-		return new PendingRow(id, submitter.participationId(), DAY, NOW.minusSeconds(60), DUE, "k" + id);
+		return new PendingRow(id, submitter.participationId(), DAY, NOW.minusSeconds(60), DUE, "k" + id, null);
+	}
+
+	private static ProcessedRow processed(long id, Member submitter, String status, Long judgedBy) {
+		return new ProcessedRow(id, submitter.participationId(), DAY, NOW.minusSeconds(60), status, judgedBy, NOW, null,
+				null, null);
 	}
 
 	private static List<Long> ids(List<PendingJudgment> judgments) {

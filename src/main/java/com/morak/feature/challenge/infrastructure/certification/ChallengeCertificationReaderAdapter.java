@@ -31,6 +31,10 @@ class ChallengeCertificationReaderAdapter implements ChallengeCertificationReade
 		TodayTeam todayTeam = team == null ? null : new TodayTeam(team.certifiedCount(), team.targetCount(),
 				team.photos().stream()
 						.map(photo -> new TodayPhoto(photo.userId(), photo.thumbnailUrl(), photo.submittedAt()))
+						.toList(),
+				team.members().stream()
+						.map(m -> new TodayMember(m.userId(), m.nickname(), m.profileImageUrl(), m.status(),
+								m.thumbnailUrl(), m.submittedAt()))
 						.toList());
 		return new CertificationStats(stats.teamAchievementRate(), todayTeam, stats.myTodayStatus(),
 				stats.pendingJudgeCount());

@@ -13,6 +13,9 @@ public interface CertificationJudgeStore {
 
 	Optional<JudgeRow> findById(long certificationId);
 
+	/** 그 챌린지의 판정이 끝난 인증(APPROVED·AUTO_APPROVED·REJECTED). 판정 시각 최신 순. 누구 몫인지는 호출한 쪽이 판단한다. */
+	List<ProcessedRow> findProcessed(long challengeId);
+
 	/** PENDING이고 판정 마감 전인 인증만 판정한다(상태 조건부 UPDATE). 아니면 false다. */
 	boolean judge(long certificationId, String newStatus, long judgedBy, String rejectReason, Instant now);
 
@@ -33,7 +36,14 @@ public interface CertificationJudgeStore {
 
 	/** @param imageKey 사진이 없으면 null */
 	record PendingRow(long certificationId, long participationId, LocalDate certDate, Instant submittedAt,
-			Instant judgeDueAt, String imageKey) {}
+			Instant judgeDueAt, String imageKey, String content) {}
+
+	/**
+	 * @param judgedBy 판정한 사용자. 자동 승인이면 null
+	 * @param imageKey 사진이 없으면 null
+	 */
+	record ProcessedRow(long certificationId, long participationId, LocalDate certDate, Instant submittedAt,
+			String status, Long judgedBy, Instant judgedAt, String rejectReason, String imageKey, String content) {}
 
 	/** @param judgeDueAt 포인트 챌린지(운영진 검수)면 null */
 	record JudgeRow(long certificationId, long challengeId, long participationId, LocalDate certDate, String status,

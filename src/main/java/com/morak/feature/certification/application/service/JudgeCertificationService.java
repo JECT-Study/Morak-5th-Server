@@ -5,11 +5,13 @@ import com.morak.common.exception.CommonErrorCode;
 import com.morak.feature.certification.application.dto.event.CertificationApprovedEvent;
 import com.morak.feature.certification.application.dto.result.JudgedCertification;
 import com.morak.feature.certification.application.dto.result.PendingJudgment;
+import com.morak.feature.certification.application.dto.result.ProcessedJudgment;
 import com.morak.feature.certification.application.port.out.CertificationImageUrls;
 import com.morak.feature.certification.application.port.out.CertificationJudgeNotices;
 import com.morak.feature.certification.application.port.out.CertificationJudgeStore;
 import com.morak.feature.certification.application.port.out.CertificationJudgeStore.JudgeRow;
 import com.morak.feature.certification.application.port.out.CertificationJudgeStore.PendingRow;
+import com.morak.feature.certification.application.port.out.CertificationJudgeStore.ProcessedRow;
 import com.morak.feature.certification.application.port.out.CertificationJudgeTargets;
 import com.morak.feature.certification.application.port.out.CertificationJudgeTargets.Challenge;
 import com.morak.feature.certification.application.port.out.CertificationJudgeTargets.Member;
@@ -44,10 +46,13 @@ public class JudgeCertificationService {
 	private static final Logger log = LoggerFactory.getLogger(JudgeCertificationService.class);
 	/** 조기 종료로 EARLY_ENDED가 돼도 남은 미판정 인증은 방장·부방장이 처리한다(위키 §4.4 조기 종료). */
 	static final Set<String> JUDGE_STATUSES = Set.of("ACTIVE", "EARLY_ENDED");
+	/** 처리완료는 지난 판정 이력이라 끝까지 참여한(COMPLETED) 방장·부방장도 본다. */
+	static final Set<String> HISTORY_STATUSES = Set.of("ACTIVE", "EARLY_ENDED", "COMPLETED");
 	static final String PENDING = "PENDING";
 	static final String APPROVED = "APPROVED";
 	static final String REJECTED = "REJECTED";
 	static final String EXPELLED = "EXPELLED";
+	static final String AUTO_APPROVED = "AUTO_APPROVED";
 
 	private final CertificationJudgeTargets targets;
 	private final CertificationJudgeStore store;
@@ -90,7 +95,42 @@ public class JudgeCertificationService {
 			return new PendingJudgment(row.certificationId(), submitter.userId(),
 					profile == null ? null : profile.nickname(), profile == null ? null : profile.profileImageUrl(),
 					submitter.role(), row.certDate(), row.submittedAt(), row.judgeDueAt(),
-					row.imageKey() == null ? null : urls.get(row.imageKey()));
+					row.imageKey() == null ? null : urls.get(row.imageKey()), row.content());
+		}).toList();
+	}
+
+	/**
+	 * 처리완료 탭. 내가 판정한 인증과, 내 담당이었는데 마감까지 판정하지 않아 자동 승인된 인증(판정 시각 최신 순).
+	 * 담당은 판정 대기처럼 지금 role로 계산하므로, 승계 뒤에는 이전 담당 때 자동 승인된 것도 보인다(D-42 ⑧과 같음).
+	 * 포인트 챌린지(운영진 몫)는 빈 목록이다.
+	 *
+	 * <p>shortcut: 페이지 없이 챌린지 전체를 돌려준다. 기간이 길고 인원이 많아 응답이 무거워지면 페이지를 넣는다.
+	 */
+	public List<ProcessedJudgment> processed(long userId, long challengeId) {
+		Challenge challenge = challenge(challengeId);
+		Member judge = judge(challengeId, userId, HISTORY_STATUSES);
+		if (challenge.pointAmount() > 0) {
+			return List.of();
+		}
+		List<ProcessedRow> rows = store.findProcessed(challengeId);
+		Map<Long, Member> submitters = targets.findParticipants(
+				rows.stream().map(ProcessedRow::participationId).distinct().toList());
+		List<ProcessedRow> mine = rows.stream()
+				.filter(row -> submitters.containsKey(row.participationId()))
+				.filter(row -> Objects.equals(row.judgedBy(), userId)
+						|| (AUTO_APPROVED.equals(row.status()) && judgeable(judge, submitters.get(row.participationId()))))
+				.toList();
+		Map<Long, Profile> profiles = targets.findProfiles(
+				mine.stream().map(row -> submitters.get(row.participationId()).userId()).distinct().toList());
+		Map<String, String> urls = imageUrls.resolveByKey(
+				mine.stream().map(ProcessedRow::imageKey).filter(Objects::nonNull).toList());
+		return mine.stream().map(row -> {
+			Member submitter = submitters.get(row.participationId());
+			Profile profile = profiles.get(submitter.userId());
+			return new ProcessedJudgment(row.certificationId(), submitter.userId(),
+					profile == null ? null : profile.nickname(), profile == null ? null : profile.profileImageUrl(),
+					submitter.role(), row.certDate(), row.submittedAt(), row.status(), row.judgedAt(), row.rejectReason(),
+					row.imageKey() == null ? null : urls.get(row.imageKey()), row.content());
 		}).toList();
 	}
 
@@ -154,8 +194,12 @@ public class JudgeCertificationService {
 	}
 
 	private Member judge(long challengeId, long userId) {
+		return judge(challengeId, userId, JUDGE_STATUSES);
+	}
+
+	private Member judge(long challengeId, long userId, Set<String> statuses) {
 		return targets.findMembers(challengeId).stream()
-				.filter(member -> member.userId() == userId && JUDGE_STATUSES.contains(member.status()))
+				.filter(member -> member.userId() == userId && statuses.contains(member.status()))
 				.findFirst()
 				.orElseThrow(() -> {
 					log.warn("참여 중이 아닌 사용자의 판정 접근: challengeId={}, userId={}", challengeId, userId);
