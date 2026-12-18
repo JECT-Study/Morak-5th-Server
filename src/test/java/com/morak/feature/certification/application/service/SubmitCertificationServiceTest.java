@@ -107,6 +107,9 @@ class SubmitCertificationServiceTest {
 
 		verify(store).save(anyLong(), anyLong(), any(), any(), any(), anyString(), eq("오늘도 일찍 일어났어요"));
 		assertNull(SubmitCertificationService.content("   "));
+		// Postgres는 NUL을 저장하지 못한다.
+		assertEquals("오늘완료", SubmitCertificationService.content("오늘\u0000완료"));
+		assertNull(SubmitCertificationService.content("\u0000 "));
 		assertEquals("😀".repeat(500), SubmitCertificationService.content("😀".repeat(500)));
 		assertError(CertificationErrorCode.CONTENT_TOO_LONG,
 				() -> service(LAST_SECOND).submit(USER, CHALLENGE, DAY, PNG, "가".repeat(501)));

@@ -46,6 +46,8 @@ public class JudgeCertificationService {
 	private static final Logger log = LoggerFactory.getLogger(JudgeCertificationService.class);
 	/** 조기 종료로 EARLY_ENDED가 돼도 남은 미판정 인증은 방장·부방장이 처리한다(위키 §4.4 조기 종료). */
 	static final Set<String> JUDGE_STATUSES = Set.of("ACTIVE", "EARLY_ENDED");
+	/** 처리완료는 지난 판정 이력이라 끝까지 참여한(COMPLETED) 방장·부방장도 본다. */
+	static final Set<String> HISTORY_STATUSES = Set.of("ACTIVE", "EARLY_ENDED", "COMPLETED");
 	static final String PENDING = "PENDING";
 	static final String APPROVED = "APPROVED";
 	static final String REJECTED = "REJECTED";
@@ -106,7 +108,7 @@ public class JudgeCertificationService {
 	 */
 	public List<ProcessedJudgment> processed(long userId, long challengeId) {
 		Challenge challenge = challenge(challengeId);
-		Member judge = judge(challengeId, userId);
+		Member judge = judge(challengeId, userId, HISTORY_STATUSES);
 		if (challenge.pointAmount() > 0) {
 			return List.of();
 		}
@@ -192,8 +194,12 @@ public class JudgeCertificationService {
 	}
 
 	private Member judge(long challengeId, long userId) {
+		return judge(challengeId, userId, JUDGE_STATUSES);
+	}
+
+	private Member judge(long challengeId, long userId, Set<String> statuses) {
 		return targets.findMembers(challengeId).stream()
-				.filter(member -> member.userId() == userId && JUDGE_STATUSES.contains(member.status()))
+				.filter(member -> member.userId() == userId && statuses.contains(member.status()))
 				.findFirst()
 				.orElseThrow(() -> {
 					log.warn("참여 중이 아닌 사용자의 판정 접근: challengeId={}, userId={}", challengeId, userId);

@@ -115,6 +115,17 @@ class JudgeCertificationServiceTest {
 	}
 
 	@Test
+	void processedStaysVisibleAfterTheChallengeIsCompletedButJudgingDoesNot() {
+		Member completedHost = new Member(100L, 1L, "HOST", "COMPLETED");
+		members = List.of(completedHost, DEPUTY, MEMBER, MEMBER2);
+		when(store.findProcessed(CHALLENGE)).thenReturn(List.of(processed(12L, MEMBER, "APPROVED", HOST.userId())));
+
+		assertEquals(List.of(12L), service.processed(HOST.userId(), CHALLENGE).stream()
+				.map(ProcessedJudgment::certificationId).toList());
+		assertError(CertificationErrorCode.NOT_JUDGE, () -> service.pending(HOST.userId(), CHALLENGE));
+	}
+
+	@Test
 	void listFillsProfileAndSignedImage() {
 		when(targets.findProfiles(List.of(HOST.userId()))).thenReturn(Map.of(HOST.userId(), new Profile("방장", "p")));
 		when(urls.resolveByKey(List.of("k1"))).thenReturn(Map.of("k1", "https://signed/k1"));

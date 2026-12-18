@@ -152,12 +152,18 @@ public class SubmitCertificationService {
 		return pointAmount > 0 ? null : certDate.plusDays(1).atTime(JUDGE_DUE_TIME).atZone(KST).toInstant();
 	}
 
-	/** 앞뒤 공백을 지우고, 비었으면 null. 길이는 DB VARCHAR처럼 코드 포인트로 센다(이모지 1자). */
+	/**
+	 * 앞뒤 공백을 지우고, 비었으면 null. 길이는 DB VARCHAR처럼 코드 포인트로 센다(이모지 1자). NUL(\u0000)은 Postgres가 저장하지
+	 * 못해 INSERT가 실패하므로 지운다.
+	 */
 	static String content(String content) {
-		if (content == null || content.isBlank()) {
+		if (content == null) {
 			return null;
 		}
-		String text = content.strip();
+		String text = content.replace("\u0000", "").strip();
+		if (text.isEmpty()) {
+			return null;
+		}
 		if (text.codePointCount(0, text.length()) > MAX_CONTENT_LENGTH) {
 			throw new BusinessException(CertificationErrorCode.CONTENT_TOO_LONG);
 		}
