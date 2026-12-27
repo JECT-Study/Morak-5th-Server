@@ -117,7 +117,7 @@ public class ReadChallengeService {
 				challenge.purpose(), challenge.commonMission(), challenge.verificationRules(), challenge.expectations(),
 				challenge.status().name(), challenge.startDate(), challenge.endDate(), challenge.capacity(), challenge.currentCount(),
 				challenge.pointAmount(), myStatus.orElse(null), canApply, coverImageUrl,
-				participants(challenge, myStatus));
+				participants(challenge, myStatus), challenge.inviteCode());
 	}
 
 	// TODO(D-55): 상세를 볼 수 있는 사람에게 보여 주되, 비공개 챌린지에서 거절·무효·폐기된 신청자에게는 빈 목록을 준다.

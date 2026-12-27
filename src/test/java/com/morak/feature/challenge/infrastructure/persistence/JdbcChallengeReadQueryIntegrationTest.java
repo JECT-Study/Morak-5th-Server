@@ -89,6 +89,7 @@ class JdbcChallengeReadQueryIntegrationTest {
 		assertEquals(id, found.id());
 		assertEquals(ChallengeVisibility.PRIVATE, found.visibility());
 		assertEquals(ChallengeStatus.START_HELD, found.status());
+		assertEquals("123456", found.inviteCode());
 	}
 
 	@Test
