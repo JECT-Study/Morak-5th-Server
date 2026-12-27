@@ -86,7 +86,8 @@ public class JdbcChallengeReadQuery implements ChallengeReadQuery {
 
 	private static final String DETAIL_COLUMNS = """
 			id, owner_user_id, title, description, visibility, category, purpose, common_mission, verification_rules,
-				expectations, status, start_date, end_date, capacity, current_count, point_amount, cover_image_key""";
+				expectations, status, start_date, end_date, capacity, current_count, point_amount, cover_image_key,
+				invite_code""";
 
 	private static ChallengeDetail toDetail(ResultSet rs) throws SQLException {
 		return new ChallengeDetail(
@@ -97,7 +98,7 @@ public class JdbcChallengeReadQuery implements ChallengeReadQuery {
 				ChallengeStatus.valueOf(rs.getString("status")),
 				rs.getObject("start_date", java.time.LocalDate.class), rs.getObject("end_date", java.time.LocalDate.class),
 				rs.getInt("capacity"), rs.getInt("current_count"), rs.getInt("point_amount"),
-				rs.getString("cover_image_key"));
+				rs.getString("cover_image_key"), rs.getString("invite_code"));
 	}
 
 	private static String escapeLike(String value) {

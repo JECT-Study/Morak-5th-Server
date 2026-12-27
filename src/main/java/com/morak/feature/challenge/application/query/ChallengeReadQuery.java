@@ -29,5 +29,6 @@ public interface ChallengeReadQuery {
 
 	record ChallengeDetail(long id, long ownerUserId, String title, String description, ChallengeVisibility visibility, ChallengeCategory category,
 			String purpose, String commonMission, String verificationRules, String expectations, ChallengeStatus status,
-			LocalDate startDate, LocalDate endDate, int capacity, int currentCount, int pointAmount, String coverImageKey) {}
+			LocalDate startDate, LocalDate endDate, int capacity, int currentCount, int pointAmount, String coverImageKey,
+			String inviteCode) {}
 }

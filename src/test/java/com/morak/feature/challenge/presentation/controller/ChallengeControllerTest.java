@@ -165,10 +165,11 @@ class ChallengeControllerTest {
 				ChallengeCategory.READING, null, "매일 독서", "사진", null, "RECRUITING", LocalDate.of(2027, 1, 4),
 				LocalDate.of(2027, 1, 10), 3, 2, 0, null, false, null, List.of(
 						new ChallengeMember(20L, "방장", "https://img.test/20", "HOST"),
-						new ChallengeMember(31L, "부방장", null, "DEPUTY"))));
+						new ChallengeMember(31L, "부방장", null, "DEPUTY")), "AB12CZ"));
 
 		mvc.perform(get("/challenges/10").with(loggedIn(true)))
 				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.data.inviteCode").value("AB12CZ"))
 				.andExpect(jsonPath("$.data.participants.length()").value(2))
 				.andExpect(jsonPath("$.data.participants[0].userId").value(20))
 				.andExpect(jsonPath("$.data.participants[0].nickname").value("방장"))

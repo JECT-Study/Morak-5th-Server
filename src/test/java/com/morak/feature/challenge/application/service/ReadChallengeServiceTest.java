@@ -87,6 +87,7 @@ class ReadChallengeServiceTest {
 
 		assertFalse(result.canApply());
 		assertEquals(null, result.myParticipationStatus());
+		assertEquals("123456", result.inviteCode());
 	}
 
 	@Test
@@ -173,6 +174,7 @@ class ReadChallengeServiceTest {
 		var result = service.get(10L, 30L);
 
 		assertEquals("PENDING", result.myParticipationStatus());
+		assertEquals("123456", result.inviteCode());
 		assertEquals("함께 읽어요", result.description());
 		assertEquals("https://storage.test/signed", result.coverImageUrl());
 		assertFalse(result.canApply());
@@ -310,6 +312,6 @@ class ReadChallengeServiceTest {
 
 	private ChallengeDetail challenge(ChallengeVisibility visibility, long ownerId, ChallengeStatus status) {
 		return new ChallengeDetail(10L, ownerId, "독서", "함께 읽어요", visibility, ChallengeCategory.READING, "목적", "매일 독서",
-				"인증 규칙", null, status, LocalDate.of(2026, 12, 1), LocalDate.of(2026, 12, 7), 3, 1, 0, "challenges/test");
+				"인증 규칙", null, status, LocalDate.of(2026, 12, 1), LocalDate.of(2026, 12, 7), 3, 1, 0, "challenges/test", "123456");
 	}
 }

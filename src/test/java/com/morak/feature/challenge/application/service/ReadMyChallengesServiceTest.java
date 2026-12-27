@@ -126,7 +126,7 @@ class ReadMyChallengesServiceTest {
 		when(challenges.findByIds(anyList())).thenReturn(List.of(new ChallengeDetail(101, 1, "매일 아침 6시 기상 인증",
 				"규칙적인 아침 루틴으로 건강한 하루 시작하기", ChallengeVisibility.PRIVATE, ChallengeCategory.LIFESTYLE, null, "미션",
 				"규칙", null, ChallengeStatus.IN_PROGRESS, LocalDate.of(2026, 11, 14), LocalDate.of(2026, 11, 27), 5, 4, 0,
-				null)));
+				null, "123456")));
 		when(certifications.findStats(anyCollection(), any())).thenReturn(Map.of(11L, new CertificationStats(
 				new BigDecimal("60.0"),
 				new TodayTeam(2, 4, List.of(new TodayPhoto(7L, "https://storage.test/a", Instant.parse("2026-11-17T21:02:00Z"))),
@@ -211,7 +211,7 @@ class ReadMyChallengesServiceTest {
 		// 위키 §7: 시작 예정 11/1, 인원 미달 → 11/3 23:59까지 추가 모집.
 		ChallengeDetail held = new ChallengeDetail(1, 1, "독서", null, ChallengeVisibility.PUBLIC, ChallengeCategory.READING,
 				null, "미션", "규칙", null, ChallengeStatus.START_HELD, LocalDate.of(2026, 11, 1), LocalDate.of(2026, 11, 14),
-				5, 2, 0, null);
+				5, 2, 0, null, "123456");
 
 		var notice = ReadMyChallengesService.startHeld(held, 2);
 
@@ -220,7 +220,7 @@ class ReadMyChallengesServiceTest {
 		assertEquals(OffsetDateTime.parse("2026-11-03T23:59:59+09:00"), notice.recruitDeadline());
 		assertEquals(2, ReadMyChallengesService.startHeld(new ChallengeDetail(1, 1, "독서", null, ChallengeVisibility.PRIVATE,
 				ChallengeCategory.READING, null, "미션", "규칙", null, ChallengeStatus.START_HELD, LocalDate.of(2026, 11, 1),
-				LocalDate.of(2026, 11, 14), 5, 1, 0, null), 1).minCount());
+				LocalDate.of(2026, 11, 14), 5, 1, 0, null, "123456"), 1).minCount());
 		assertNull(ReadMyChallengesService.startHeld(challenge(1, ChallengeStatus.IN_PROGRESS), 0));
 	}
 
@@ -230,7 +230,7 @@ class ReadMyChallengesServiceTest {
 		when(participations.findMine(1L, Set.of("ACTIVE"))).thenReturn(List.of(row(11, 101)));
 		when(challenges.findByIds(anyList())).thenReturn(List.of(new ChallengeDetail(101, 1, "독서", null,
 				ChallengeVisibility.PUBLIC, ChallengeCategory.READING, null, "미션", "규칙", null, ChallengeStatus.START_HELD,
-				LocalDate.of(2026, 11, 1), LocalDate.of(2026, 11, 14), 5, 4, 0, null)));
+				LocalDate.of(2026, 11, 1), LocalDate.of(2026, 11, 14), 5, 4, 0, null, "123456")));
 		when(participations.countJoinedBefore(101L, java.time.Instant.parse("2026-11-03T15:00:00Z"))).thenReturn(2);
 		when(certifications.findStats(anyCollection(), any())).thenReturn(Map.of());
 		when(coverImages.urls(anyList())).thenReturn(Map.of());
@@ -256,6 +256,6 @@ class ReadMyChallengesServiceTest {
 
 	private static ChallengeDetail challenge(long id, ChallengeStatus status, LocalDate start, LocalDate end) {
 		return new ChallengeDetail(id, 1, "챌린지 " + id, null, ChallengeVisibility.PUBLIC, ChallengeCategory.STUDY, null,
-				"미션", "규칙", null, status, start, end, 5, 3, 0, null);
+				"미션", "규칙", null, status, start, end, 5, 3, 0, null, "123456");
 	}
 }
