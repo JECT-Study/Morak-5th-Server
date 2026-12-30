@@ -14,6 +14,7 @@ public interface UserRecordReader {
 	 * @param completedCount 누적 완주 횟수
 	 * @param midwayFailCount 중도 실패(퇴장) 챌린지 횟수
 	 * @param medals 획득 메달(획득 순)
+	 * @param outfit 입고 있는 옷 code. 없으면 null
 	 */
 	record UserRecord(
 			Integer certificationRate,
@@ -21,7 +22,8 @@ public interface UserRecordReader {
 			boolean hasCertificationRecord,
 			int completedCount,
 			int midwayFailCount,
-			List<Medal> medals) {}
+			List<Medal> medals,
+			String outfit) {}
 
 	record Medal(String code, String name, String iconUrl) {}
 }

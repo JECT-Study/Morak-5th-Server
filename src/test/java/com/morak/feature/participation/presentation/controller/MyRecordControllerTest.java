@@ -52,7 +52,7 @@ class MyRecordControllerTest {
 
 	@Test
 	void returnsMyRecord() throws Exception {
-		when(service.read(USER_ID)).thenReturn(new MyRecordView(80, 3, true, 3, 1));
+		when(service.read(USER_ID)).thenReturn(new MyRecordView(80, 3, true, 3, 1, "CAT_PAJAMAS"));
 
 		mvc.perform(get("/users/me/records").with(loggedIn()))
 				.andExpect(status().isOk())
@@ -66,7 +66,7 @@ class MyRecordControllerTest {
 
 	@Test
 	void noCertificationRecordHasNullRateAndStage() throws Exception {
-		when(service.read(USER_ID)).thenReturn(new MyRecordView(null, null, false, 0, 0));
+		when(service.read(USER_ID)).thenReturn(new MyRecordView(null, null, false, 0, 0, null));
 
 		mvc.perform(get("/users/me/records").with(loggedIn()))
 				.andExpect(status().isOk())
