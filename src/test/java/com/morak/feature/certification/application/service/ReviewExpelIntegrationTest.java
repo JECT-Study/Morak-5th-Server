@@ -65,6 +65,7 @@ class ReviewExpelIntegrationTest {
 	}
 
 	@Autowired private JdbcClient jdbc;
+	@Autowired private com.morak.feature.certification.application.port.out.CertificationFinalizeNotices finalizeNotices;
 	@Autowired private CertificationExpelStore expelStore;
 	@Autowired private CertificationExpelTargets expelTargets;
 	@Autowired private CertificationExpelNotices expelNotices;
@@ -97,7 +98,7 @@ class ReviewExpelIntegrationTest {
 		Clock clock = Clock.fixed(NOW, ZoneOffset.UTC);
 		ExpelFailedParticipantsService expel = new ExpelFailedParticipantsService(expelStore, expelTargets,
 				expelNotices, transactionManager, clock);
-		FinalizeChallengesService finalize = new FinalizeChallengesService(finalizeStore, finalizeTargets, events,
+		FinalizeChallengesService finalize = new FinalizeChallengesService(finalizeStore, finalizeTargets, finalizeNotices, events,
 				transactionManager, clock);
 		review = new CertificationReviewService(reviewStore, judgeStore, judgeTargets, judgeNotices, events, imageUrls,
 				expel, finalize, new TransactionTemplate(transactionManager), clock);
