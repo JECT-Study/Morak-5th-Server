@@ -35,6 +35,8 @@ class JdbcCertificationFeedStore implements CertificationFeedStore {
 				WHERE c.challenge_id = :challengeId AND c.cert_date = :certDate
 				AND (c.status IN ('APPROVED', 'AUTO_APPROVED')
 					OR (c.participation_id = :viewer AND c.status <> 'FAILED'))
+				AND NOT EXISTS (SELECT 1 FROM morak.participation p JOIN morak.users u ON u.id = p.user_id
+					WHERE p.id = c.participation_id AND u.records_purged_at IS NOT NULL)
 				ORDER BY c.submitted_at, c.id
 				""")
 				.param("challengeId", challengeId)
@@ -63,6 +65,8 @@ class JdbcCertificationFeedStore implements CertificationFeedStore {
 				LEFT JOIN morak.participation jp ON jp.challenge_id = c.challenge_id AND jp.user_id = c.judged_by
 				LEFT JOIN morak.users ju ON ju.id = c.judged_by
 				WHERE c.id = :id AND c.challenge_id = :challengeId
+				AND NOT EXISTS (SELECT 1 FROM morak.participation p JOIN morak.users u ON u.id = p.user_id
+					WHERE p.id = c.participation_id AND u.records_purged_at IS NOT NULL)
 				""")
 				.param("id", certificationId)
 				.param("challengeId", challengeId)
