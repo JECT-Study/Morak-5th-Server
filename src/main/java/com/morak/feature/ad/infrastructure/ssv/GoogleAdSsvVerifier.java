@@ -97,8 +97,9 @@ class GoogleAdSsvVerifier implements AdSsvVerifier {
 
 	private static AdSsvCallback toCallback(Map<String, String> params) {
 		String adUnit = required(params, "ad_unit");
-		String userId = required(params, "user_id");
-		String customData = required(params, "custom_data");
+		// AdMob 콘솔의 URL 확인 요청에는 없을 수 있다. 지급 여부는 서비스가 정한다.
+		String userId = params.get("user_id");
+		String customData = params.get("custom_data");
 		String transactionId = required(params, "transaction_id");
 		try {
 			Instant rewardedAt = Instant.ofEpochMilli(Long.parseLong(required(params, "timestamp")));

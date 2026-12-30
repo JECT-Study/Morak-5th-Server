@@ -10,8 +10,11 @@ import com.morak.feature.ad.domain.exception.AdErrorCode;
 import com.morak.feature.ad.domain.policy.AdRewardPolicy;
 import com.morak.feature.ad.domain.vo.AdToken;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
@@ -25,6 +28,8 @@ import org.springframework.stereotype.Service;
  */
 @Service
 public class ClaimAdRewardBySsvService {
+
+	private static final Logger log = LoggerFactory.getLogger(ClaimAdRewardBySsvService.class);
 
 	private final AdSsvVerifier verifier;
 	private final AdTokenCodec codec;
@@ -49,7 +54,11 @@ public class ClaimAdRewardBySsvService {
 				.collect(Collectors.toUnmodifiableSet());
 	}
 
-	public AdRewardResult claim(String rawQuery) {
+	/**
+	 * @return 지급 결과. 서명은 맞지만 지급 대상이 아닌 알림(AdMob 콘솔의 URL 확인 등)이면 비어 있다.
+	 *         이런 알림을 오류로 답하면 콜백 URL을 등록할 수 없다.
+	 */
+	public Optional<AdRewardResult> claim(String rawQuery) {
 		if (!enabled || allowedAdUnits.isEmpty()) {
 			throw new BusinessException(AdErrorCode.UNAVAILABLE,
 					"morak.ad.ssv 미설정 enabled=" + enabled + " adUnits=" + allowedAdUnits.size());
@@ -57,8 +66,14 @@ public class ClaimAdRewardBySsvService {
 		AdSsvCallback callback = verifier.verify(rawQuery);
 		// 다른 AdMob 계정의 광고도 구글 서명은 정상이다. 우리 광고 단위가 아니면 지급하지 않는다.
 		if (!allowedAdUnits.contains(normalizeAdUnit(callback.adUnit()))) {
-			throw new BusinessException(AdErrorCode.INVALID_SSV,
-					"허용하지 않은 광고 단위 adUnit=" + callback.adUnit() + " transactionId=" + callback.transactionId());
+			log.warn("SSV 미지급: 허용하지 않은 광고 단위 adUnit={} transactionId={}",
+					callback.adUnit(), callback.transactionId());
+			return Optional.empty();
+		}
+		if (isBlank(callback.userId()) || isBlank(callback.customData())) {
+			log.warn("SSV 미지급: user_id 또는 custom_data 없음 adUnit={} transactionId={}",
+					callback.adUnit(), callback.transactionId());
+			return Optional.empty();
 		}
 		AdToken token = codec.parse(callback.customData());
 		if (!String.valueOf(token.userId()).equals(callback.userId())) {
@@ -76,7 +91,11 @@ public class ClaimAdRewardBySsvService {
 				token.userId(), AdRewardPolicy.idempotencyKey(token.id()), AdRewardPolicy.REWARD_POINT,
 				AdRewardPolicy.DAILY_LIMIT);
 		int remaining = Math.max(0, AdRewardPolicy.DAILY_LIMIT - points.todayRewardCount(token.userId()));
-		return new AdRewardResult(AdRewardPolicy.REWARD_POINT, balance, remaining);
+		return Optional.of(new AdRewardResult(AdRewardPolicy.REWARD_POINT, balance, remaining));
+	}
+
+	private static boolean isBlank(String value) {
+		return value == null || value.isBlank();
 	}
 
 	/**

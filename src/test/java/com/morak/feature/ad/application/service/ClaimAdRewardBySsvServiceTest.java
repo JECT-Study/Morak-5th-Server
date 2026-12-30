@@ -2,6 +2,7 @@ package com.morak.feature.ad.application.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.morak.common.exception.BusinessException;
 import com.morak.feature.ad.application.dto.result.AdRewardResult;
@@ -37,7 +38,7 @@ class ClaimAdRewardBySsvServiceTest {
 		String token = codec.issue(new AdToken("t1", USER, ISSUED, EXPIRES));
 		verifier.next = callback(AD_UNIT, "10", token, ISSUED.plusSeconds(30));
 
-		AdRewardResult result = service.claim("query");
+		AdRewardResult result = service.claim("query").orElseThrow();
 
 		assertEquals(500, result.amount());
 		assertEquals(500, result.balance());
@@ -50,7 +51,7 @@ class ClaimAdRewardBySsvServiceTest {
 		verifier.next = callback(AD_UNIT, "10", token, ISSUED.plusSeconds(30));
 
 		service.claim("query");
-		AdRewardResult retry = service.claim("query");
+		AdRewardResult retry = service.claim("query").orElseThrow();
 
 		assertEquals(500, retry.balance());
 		assertEquals(1, points.todayRewardCount(USER));
@@ -63,15 +64,27 @@ class ClaimAdRewardBySsvServiceTest {
 		String token = codec.issue(new AdToken("t1", USER, ISSUED, EXPIRES));
 		verifier.next = callback(AD_UNIT, "10", token, ISSUED.plusSeconds(30));
 
-		assertEquals(500, numericOnly.claim("query").amount());
+		assertEquals(500, numericOnly.claim("query").orElseThrow().amount());
 	}
 
 	@Test
-	void adUnitOfAnotherAccountIsRejected() {
+	void adUnitOfAnotherAccountIsNotRewarded() {
 		String token = codec.issue(new AdToken("t1", USER, ISSUED, EXPIRES));
 		verifier.next = callback("999", "10", token, ISSUED.plusSeconds(30));
 
-		assertError(AdErrorCode.INVALID_SSV, () -> service.claim("query"));
+		assertTrue(service.claim("query").isEmpty());
+		assertEquals(0, points.todayRewardCount(USER));
+	}
+
+	@Test
+	void callbackWithoutUserIdOrCustomDataIsNotRewarded() {
+		String token = codec.issue(new AdToken("t1", USER, ISSUED, EXPIRES));
+
+		verifier.next = callback(AD_UNIT, null, token, ISSUED.plusSeconds(30));
+		assertTrue(service.claim("query").isEmpty());
+		verifier.next = callback(AD_UNIT, "10", null, ISSUED.plusSeconds(30));
+		assertTrue(service.claim("query").isEmpty());
+
 		assertEquals(0, points.todayRewardCount(USER));
 	}
 
@@ -107,7 +120,7 @@ class ClaimAdRewardBySsvServiceTest {
 		String token = codec.issue(new AdToken("t1", USER, ISSUED, EXPIRES));
 		verifier.next = callback(AD_UNIT, "10", token, EXPIRES.minusSeconds(1));
 
-		assertEquals(500, service.claim("query").amount());
+		assertEquals(500, service.claim("query").orElseThrow().amount());
 	}
 
 	@Test
