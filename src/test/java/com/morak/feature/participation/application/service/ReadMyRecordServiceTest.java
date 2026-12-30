@@ -27,12 +27,15 @@ class ReadMyRecordServiceTest {
 
 	private final ParticipationQuery participationQuery = mock(ParticipationQuery.class);
 	private final ApplicantProfileReader profiles = mock(ApplicantProfileReader.class);
-	private final ReadMyRecordService service = new ReadMyRecordService(participationQuery, profiles);
+	private final com.morak.feature.participation.application.port.out.EquippedOutfitReader outfits =
+			mock(com.morak.feature.participation.application.port.out.EquippedOutfitReader.class);
+	private final ReadMyRecordService service = new ReadMyRecordService(participationQuery, profiles, outfits);
 
 	@Test
 	void returnsRateStageAndParticipationCounts() {
 		givenCertifications(20, 25);
 		when(participationQuery.findRecordsByUserIds(Set.of(ME))).thenReturn(Map.of(ME, new ParticipationRecord(3, 1)));
+		when(outfits.outfitOf(ME)).thenReturn("CAT_PAJAMAS");
 
 		MyRecordView record = service.read(ME);
 
@@ -41,6 +44,7 @@ class ReadMyRecordServiceTest {
 		assertTrue(record.hasCertificationRecord());
 		assertEquals(3, record.completedCount());
 		assertEquals(1, record.midwayFailCount());
+		assertEquals("CAT_PAJAMAS", record.outfit());
 	}
 
 	@Test

@@ -3,6 +3,7 @@ package com.morak.feature.participation.application.service;
 import com.morak.common.exception.BusinessException;
 import com.morak.common.exception.CommonErrorCode;
 import com.morak.feature.participation.application.dto.result.MyRecordView;
+import com.morak.feature.participation.application.port.out.EquippedOutfitReader;
 import com.morak.feature.participation.application.port.out.ApplicantProfileReader;
 import com.morak.feature.participation.application.port.out.ApplicantProfileReader.ApplicantSource;
 import com.morak.feature.participation.application.query.ParticipationQuery;
@@ -25,10 +26,13 @@ public class ReadMyRecordService {
 
 	private final ParticipationQuery participationQuery;
 	private final ApplicantProfileReader profiles;
+	private final EquippedOutfitReader outfits;
 
-	public ReadMyRecordService(ParticipationQuery participationQuery, ApplicantProfileReader profiles) {
+	public ReadMyRecordService(ParticipationQuery participationQuery, ApplicantProfileReader profiles,
+			EquippedOutfitReader outfits) {
 		this.participationQuery = participationQuery;
 		this.profiles = profiles;
+		this.outfits = outfits;
 	}
 
 	@Transactional(readOnly = true)
@@ -46,6 +50,7 @@ public class ReadMyRecordService {
 				stage,
 				rate.isPresent(),
 				record.completedCount(),
-				record.expelledCount());
+				record.expelledCount(),
+				outfits.outfitOf(userId));
 	}
 }

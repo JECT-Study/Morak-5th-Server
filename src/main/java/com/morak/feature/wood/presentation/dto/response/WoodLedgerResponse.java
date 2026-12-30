@@ -25,11 +25,11 @@ public record WoodLedgerResponse(
 	public record TransactionResponse(
 			@Schema(description = "거래 ID", example = "42")
 			Long id,
-			@Schema(description = "SETTLE: 챌린지 결과 정산으로 장작 적립")
+			@Schema(description = "SETTLE: 챌린지 결과 정산으로 장작 적립, PURCHASE: 상점 구매")
 			WoodTransactionType type,
 			@Schema(description = "거래 당시 챌린지 이름. 정산 적립(SETTLE)일 때 있다", nullable = true, example = "매일 아침 러닝")
 			String challengeTitle,
-			@Schema(description = "변동 장작. 적립은 +", example = "1750")
+			@Schema(description = "변동 장작. 적립은 +, 사용은 -", example = "1750")
 			long amount,
 			@Schema(description = "거래 후 잔액", example = "1750")
 			long balanceAfter,

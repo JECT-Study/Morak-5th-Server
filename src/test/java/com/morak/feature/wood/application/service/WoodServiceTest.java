@@ -202,6 +202,11 @@ class WoodServiceTest {
 		private final Map<Long, Long> balances = new HashMap<>();
 
 		@Override
+		public long readBalance(Long accountId) {
+			throw new UnsupportedOperationException();
+		}
+
+		@Override
 		public Optional<WoodAccount> findByUserId(Long userId) {
 			if (!accountIds.containsKey(userId)) {
 				return Optional.empty();

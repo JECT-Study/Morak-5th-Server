@@ -8,10 +8,12 @@ package com.morak.feature.participation.application.dto.result;
  * @param hasCertificationRecord 인증 기록이 있는지. false면 "인증 기록 없음"을 보여 준다
  * @param completedCount 누적 완주 횟수
  * @param midwayFailCount 중도 실패(퇴장) 챌린지 횟수
+ * @param outfit 장작 상점에서 산 옷 중 입고 있는 상품 code. 없으면 null
  */
 public record MyRecordView(
 		Integer certificationRate,
 		Integer morakiStage,
 		boolean hasCertificationRecord,
 		int completedCount,
-		int midwayFailCount) {}
+		int midwayFailCount,
+		String outfit) {}
