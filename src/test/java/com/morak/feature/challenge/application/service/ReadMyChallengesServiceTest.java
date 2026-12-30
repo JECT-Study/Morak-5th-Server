@@ -88,6 +88,9 @@ class ReadMyChallengesServiceTest {
 		// 이미 시작한 챌린지(103)와 삭제된 챌린지(104)는 대기 목록에 없다. 순서는 조회 순서(최근 신청 순)를 따른다.
 		assertEquals(List.of(11L, 12L), page.items().stream().map(MyChallengeItem::participationId).toList());
 		assertEquals("PENDING", page.items().getFirst().myStatus());
+		// 시작일 11/14: 모집 중이면 전날까지, 시작 보류면 추가 모집 마감일(+2일)까지 답한다.
+		assertEquals(List.of(LocalDate.of(2026, 11, 13), LocalDate.of(2026, 11, 16)),
+				page.items().stream().map(MyChallengeItem::replyDeadline).toList());
 		assertNull(page.nextCursor());
 		assertFalse(page.hasNext());
 	}
@@ -116,6 +119,7 @@ class ReadMyChallengesServiceTest {
 		assertNull(item.myTodayStatus());
 		assertNull(item.pendingJudgeCount());
 		assertEquals("MEMBER", item.myRole());
+		assertNull(item.replyDeadline());
 		assertEquals("ACTIVE", item.myStatus());
 		assertEquals("IN_PROGRESS", item.challengeStatus());
 	}
