@@ -17,12 +17,14 @@ import java.util.List;
  * @param progressDay 진행 일차(1부터). 진행 중·정산 대기일 때만 값이 있다
  * @param startHeld 시작 보류(START_HELD) 안내. 그 외 상태면 null
  * @param todayTeamCertifications 오늘 인증한 팀원 현황
+ * @param replyDeadline 승인 대기 카드의 "○월 ○일까지 알려드려요" 날짜(KST, 그 날 23:59까지). 내 신청이 대기 중이 아니면 null
  */
 public record MyChallengeItem(long participationId, long challengeId, String title, String description,
 		ChallengeCategory category, String visibility, String coverImageUrl, LocalDate startDate, LocalDate endDate,
 		int pointAmount, String myRole, String myStatus, String challengeStatus, int currentCount, int capacity,
 		Integer progressDay, StartHeld startHeld, BigDecimal teamAchievementRate,
-		TodayTeamCertifications todayTeamCertifications, String myTodayStatus, Integer pendingJudgeCount) {
+		TodayTeamCertifications todayTeamCertifications, String myTodayStatus, Integer pendingJudgeCount,
+		LocalDate replyDeadline) {
 
 	/**
 	 * 시작 보류 안내(위키 §4.2).

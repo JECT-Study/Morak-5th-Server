@@ -137,7 +137,21 @@ public class ReadMyChallengesService {
 				stats == null ? null : stats.teamAchievementRate(),
 				stats == null ? null : todayTeam(stats.todayTeam()),
 				stats == null ? null : stats.myTodayStatus(),
-				stats == null ? null : stats.pendingJudgeCount());
+				stats == null ? null : stats.pendingJudgeCount(),
+				replyDeadline(row, challenge));
+	}
+
+	/**
+	 * 승인 대기 답 기한. 시작하면 남은 신청은 자동 거절되므로(위키 §4.2) 시작 전날까지고, 시작 보류면 추가 모집 마감일까지다.
+	 * TODO(D-67): 시작 보류 중 기한은 PM 확인 전 제안값이다.
+	 */
+	static LocalDate replyDeadline(MyParticipationRow row, ChallengeDetail challenge) {
+		if (!PENDING_PARTICIPATION_STATUSES.contains(row.status())) {
+			return null;
+		}
+		return challenge.status() == ChallengeStatus.START_HELD
+				? RecruitDeadline.dateOf(challenge.startDate())
+				: challenge.startDate().minusDays(1);
 	}
 
 	static TodayTeamCertifications todayTeam(TodayTeam team) {
