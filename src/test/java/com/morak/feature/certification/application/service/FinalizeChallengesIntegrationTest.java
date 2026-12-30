@@ -45,7 +45,6 @@ class FinalizeChallengesIntegrationTest {
 	}
 
 	@Autowired private JdbcClient jdbc;
-	@Autowired private com.morak.feature.certification.application.port.out.CertificationFinalizeNotices finalizeNotices;
 	@Autowired private CertificationFinalizeStore store;
 	@Autowired private CertificationFinalizeTargets targets;
 	@Autowired private ApplicationEventPublisher events;
@@ -116,8 +115,6 @@ class FinalizeChallengesIntegrationTest {
 		cert(challenge, host, 24, "PENDING"); // 종료일 인증은 의무가 아니라 판정 대기로 남아도 확정한다
 
 		assertEquals(1, service(Instant.parse("2026-11-24T03:05:00Z")).run());
-		assertEquals(2, jdbc.sql("SELECT COUNT(*) FROM morak.notification WHERE type = 'CHALLENGE_ENDED' AND target_id = :id")
-				.param("id", challenge).query(Integer.class).single());
 
 		assertEquals("ENDED", statusOf(challenge));
 		assertEquals(List.of("1:EARLY_ENDED:EARLY_END", "2:EARLY_ENDED:EARLY_END"), members(challenge));
@@ -164,7 +161,7 @@ class FinalizeChallengesIntegrationTest {
 	}
 
 	private FinalizeChallengesService service(Instant now) {
-		return new FinalizeChallengesService(store, targets, finalizeNotices, events, transactionManager,
+		return new FinalizeChallengesService(store, targets, events, transactionManager,
 				Clock.fixed(now, ZoneOffset.UTC));
 	}
 

@@ -70,7 +70,6 @@ class PointSettlementIntegrationTest {
 	}
 
 	@Autowired private JdbcClient jdbc;
-	@Autowired private com.morak.feature.certification.application.port.out.CertificationFinalizeNotices finalizeNotices;
 	@Autowired private PointService points;
 	@Autowired private CertificationFinalizeStore finalizeStore;
 	@Autowired private CertificationFinalizeTargets finalizeTargets;
@@ -331,7 +330,7 @@ class PointSettlementIntegrationTest {
 	}
 
 	private FinalizeChallengesService service(Instant now) {
-		return new FinalizeChallengesService(finalizeStore, finalizeTargets, finalizeNotices, recordingEvents(), transactionManager,
+		return new FinalizeChallengesService(finalizeStore, finalizeTargets, recordingEvents(), transactionManager,
 				Clock.fixed(now, ZoneOffset.UTC));
 	}
 
