@@ -14,7 +14,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  * 탈퇴일부터 3개월이 지난 사용자의 인증 사진·채팅·개인 기록·재가입 확인 정보를 지운다(약관의 보관 기간).
  * 사용자마다 따로 처리해 한 명이 실패해도 나머지는 지우고, 실패한 사람은 다음 실행에서 다시 시도한다.
  *
- * <p>TODO(D-68): 삭제 범위(남기는 숫자 기록 포함)는 PM 확인 전이다.
+ * <p>TODO(D-70): 삭제 범위(남기는 숫자 기록 포함)는 PM 확인 전이다.
  */
 @Service
 public class PurgeWithdrawnRecordsService {

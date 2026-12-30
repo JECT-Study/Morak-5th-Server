@@ -49,6 +49,7 @@ class ExpelFailedParticipantsIntegrationTest {
 	}
 
 	@Autowired private JdbcClient jdbc;
+	@Autowired private com.morak.feature.certification.application.port.out.CertificationFinalizeNotices finalizeNotices;
 	@Autowired private CertificationExpelStore store;
 	@Autowired private CertificationExpelTargets targets;
 	@Autowired private CertificationExpelNotices notices;
@@ -198,7 +199,7 @@ class ExpelFailedParticipantsIntegrationTest {
 
 		assertEquals(1, service.run());
 		assertEquals(2L, ownerOf(challenge));
-		assertEquals(1, new FinalizeChallengesService(finalizeStore, finalizeTargets, events, transactionManager,
+		assertEquals(1, new FinalizeChallengesService(finalizeStore, finalizeTargets, finalizeNotices, events, transactionManager,
 				Clock.fixed(NOW, ZoneOffset.UTC)).run());
 
 		assertEquals("ENDED", statusOf(challenge));

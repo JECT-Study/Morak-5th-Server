@@ -62,6 +62,7 @@ class AwardMedalsIntegrationTest {
 	}
 
 	@Autowired private JdbcClient jdbc;
+	@Autowired private com.morak.feature.certification.application.port.out.CertificationFinalizeNotices finalizeNotices;
 	@Autowired private CertificationFinalizeStore finalizeStore;
 	@Autowired private CertificationFinalizeTargets finalizeTargets;
 	@Autowired private CertificationJudgeTargets judgeTargets;
@@ -226,7 +227,7 @@ class AwardMedalsIntegrationTest {
 	}
 
 	private FinalizeChallengesService finalizeService() {
-		return new FinalizeChallengesService(finalizeStore, finalizeTargets, events, transactionManager,
+		return new FinalizeChallengesService(finalizeStore, finalizeTargets, finalizeNotices, events, transactionManager,
 				Clock.fixed(DAY_AFTER_END, ZoneOffset.UTC));
 	}
 

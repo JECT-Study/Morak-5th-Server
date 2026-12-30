@@ -6,7 +6,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
-/** 매일 04:00 KST 보관 기간이 끝난 탈퇴 사용자의 기록을 지운다(D-68). cron 값이 '-'면 실행하지 않는다. */
+/** 매일 04:00 KST 보관 기간이 끝난 탈퇴 사용자의 기록을 지운다(D-70). cron 값이 '-'면 실행하지 않는다. */
 @Component
 public class WithdrawnRecordPurgeScheduler {
 
