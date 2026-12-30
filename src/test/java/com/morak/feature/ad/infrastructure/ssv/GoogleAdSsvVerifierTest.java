@@ -1,6 +1,7 @@
 package com.morak.feature.ad.infrastructure.ssv;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import com.morak.common.exception.BusinessException;
@@ -93,7 +94,17 @@ class GoogleAdSsvVerifierTest {
 
 	@Test
 	void missingRequiredParameterIsRejected() throws Exception {
-		assertInvalid(signed(CONTENT.replace("&custom_data=abc.def", ""), trusted, KEY_ID));
+		assertInvalid(signed(CONTENT.replace("&transaction_id=TX-1", ""), trusted, KEY_ID));
+	}
+
+	@Test
+	void userIdAndCustomDataMayBeAbsent() throws Exception {
+		String content = CONTENT.replace("&custom_data=abc.def", "").replace("&user_id=10", "");
+
+		AdSsvCallback callback = verifier.verify(signed(content, trusted, KEY_ID));
+
+		assertNull(callback.userId());
+		assertNull(callback.customData());
 	}
 
 	@Test
