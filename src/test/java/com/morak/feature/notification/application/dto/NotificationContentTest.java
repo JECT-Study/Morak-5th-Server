@@ -47,7 +47,8 @@ class NotificationContentTest {
 				new Expelled(TITLE, 3, 1_000L),
 				new EarlyEnded(TITLE, 1_000L),
 				new CertificationRejected(TITLE, DAY, 2),
-				new ParticipationRequested(TITLE));
+				new ParticipationRequested(TITLE),
+				new NotificationContent.ChallengeEnded(TITLE));
 	}
 
 	@Test
@@ -56,7 +57,7 @@ class NotificationContentTest {
 				allContents().stream().map(NotificationContent::type).collect(Collectors.toSet());
 
 		assertEquals(EnumSet.allOf(NotificationType.class), covered);
-		assertEquals(13, NotificationType.values().length);
+		assertEquals(14, NotificationType.values().length);
 	}
 
 	@Test

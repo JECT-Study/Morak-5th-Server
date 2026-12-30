@@ -2,6 +2,7 @@ package com.morak.feature.certification.application.service;
 
 import com.morak.feature.certification.application.command.ChallengeFinalizeCommand;
 import com.morak.feature.certification.application.dto.event.ChallengeFinalizedEvent;
+import com.morak.feature.certification.application.port.out.CertificationFinalizeNotices;
 import com.morak.feature.certification.application.port.out.CertificationFinalizeStore;
 import com.morak.feature.certification.application.port.out.CertificationFinalizeStore.Member;
 import com.morak.feature.certification.application.port.out.CertificationFinalizeTargets;
@@ -55,14 +56,17 @@ public class FinalizeChallengesService implements ChallengeFinalizeCommand {
 
 	private final CertificationFinalizeStore store;
 	private final CertificationFinalizeTargets targets;
+	private final CertificationFinalizeNotices notices;
 	private final ApplicationEventPublisher events;
 	private final TransactionTemplate transaction;
 	private final Clock clock;
 
 	public FinalizeChallengesService(CertificationFinalizeStore store, CertificationFinalizeTargets targets,
-			ApplicationEventPublisher events, PlatformTransactionManager transactionManager, Clock clock) {
+			CertificationFinalizeNotices notices, ApplicationEventPublisher events,
+			PlatformTransactionManager transactionManager, Clock clock) {
 		this.store = store;
 		this.targets = targets;
+		this.notices = notices;
 		this.events = events;
 		this.transaction = new TransactionTemplate(transactionManager);
 		this.clock = clock;
@@ -154,6 +158,7 @@ public class FinalizeChallengesService implements ChallengeFinalizeCommand {
 			settle(challenge, results, lockedUserIds);
 		}
 		targets.end(challengeId);
+		notices.ended(challengeId);
 		events.publishEvent(new ChallengeFinalizedEvent(challengeId, completed, now));
 		log.info("결과 확정: challengeId={}, members={}", challengeId, members.size());
 		return true;
