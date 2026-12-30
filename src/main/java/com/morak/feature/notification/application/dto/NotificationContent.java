@@ -240,6 +240,18 @@ public sealed interface NotificationContent {
 		@Override public String body() { return challengeTitle + "에 새 참여 신청이 도착했어요"; }
 	}
 
+	/** #14 결과 확정·종료 → 완주·조기 종료 참여자. 위키에 문구 원문이 없는 임시 문구다. TODO(D-69) */
+	record ChallengeEnded(String challengeTitle) implements NotificationContent {
+
+		public ChallengeEnded {
+			requireText(challengeTitle, "challengeTitle");
+		}
+
+		@Override public NotificationType type() { return NotificationType.CHALLENGE_ENDED; }
+		@Override public String title() { return "챌린지 종료"; }
+		@Override public String body() { return challengeTitle + " 챌린지가 끝났어요. 결과를 확인해 보세요"; }
+	}
+
 	private static boolean hasPoint(Long pointAmount) {
 		return pointAmount != null && pointAmount > 0;
 	}
