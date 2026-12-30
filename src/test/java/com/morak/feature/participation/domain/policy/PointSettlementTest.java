@@ -64,7 +64,8 @@ class PointSettlementTest {
 		// 899/1000 = 89.9%는 표시 비율로 90%지만 전액이 아니다.
 		assertEquals(4_495, PointSettlement.byTeamRate(5_000, 899, 1_000, 14).principalReturn());
 		assertEquals(5_000, PointSettlement.byTeamRate(5_000, 900, 1_000, 14).principalReturn());
-		assertEquals(5_000, PointSettlement.byTeamRate(5_000, 999, 1_000, 14).totalReturn()); // 100% 미만은 추가 보상 없음
+		assertEquals(5_000, PointSettlement.byTeamRate(5_000, 949, 1_000, 14).totalReturn()); // 95% 미만은 추가 보상 없음
+		assertEquals(6_000, PointSettlement.byTeamRate(5_000, 950, 1_000, 14).totalReturn()); // 정확히 95%부터 추가 보상
 	}
 
 	@Test

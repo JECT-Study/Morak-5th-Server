@@ -92,6 +92,13 @@ public class WoodTransaction {
 				createdAtUtc);
 	}
 
+	/** 상점 구매. price는 양수로 받아 음수로 남긴다. */
+	public static WoodTransaction purchase(
+			Long accountId, Long userId, String requestId, long price, long balanceAfter, LocalDateTime createdAtUtc) {
+		return new WoodTransaction(accountId, WoodTransactionType.PURCHASE, -price, balanceAfter, null, null,
+				"PURCHASE:" + userId + ":" + requestId, createdAtUtc);
+	}
+
 	/** 정산 적립의 멱등키. 포인트 원장의 정산 키와 같은 모양이고 원장 테이블이 달라 겹치지 않는다. */
 	public static String settleKey(Long participationId) {
 		return "SETTLE:" + participationId;

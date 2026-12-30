@@ -9,8 +9,8 @@ import java.time.temporal.ChronoUnit;
  *
  * <p>정상 종료({@link #byTeamRate}): 팀 달성률 = 팀 성공 수 ÷ 팀 대상 수(참가자별 합).
  * <ul>
- *   <li>100%: 기간별 총 반환율(7~29일 120%, 30~59일 150%, 60~89일 200%, 90일 이상 300%, 원래 포인트 포함)
- *   <li>90% 이상 100% 미만: 원래 포인트 전액
+ *   <li>95% 이상: 기간별 총 반환율(7~29일 120%, 30~59일 150%, 60~89일 200%, 90일 이상 300%, 원래 포인트 포함)
+ *   <li>90% 이상 95% 미만: 원래 포인트 전액
  *   <li>90% 미만: 원래 포인트 × 성공 ÷ 대상, half-up {@code (2*P*s + r) / (2*r)}
  * </ul>
  *
@@ -32,6 +32,8 @@ public record PointSettlement(int pointAmount, int principalReturn, int bonus) {
 	public static final int WOOD_PERCENT = 15;
 	/** 성공률이 이 비율(%) 이상이면 원래 포인트를 전액 돌려준다. */
 	static final int FULL_RETURN_PERCENT = 90;
+	/** 팀 달성률이 이 비율(%) 이상이면 기간별 추가 보상을 준다(D-66). */
+	static final int BONUS_PERCENT = 95;
 	/** 챌린지 최소 기간(위키 §4.2). 기간별 반환율은 이 일수부터 정해져 있다. */
 	static final int MIN_PERIOD_DAYS = 7;
 
@@ -39,14 +41,14 @@ public record PointSettlement(int pointAmount, int principalReturn, int bonus) {
 	 * 정상 종료한 챌린지의 완주자 정산. 팀 달성률로 정한다.
 	 *
 	 * @param periodDays 챌린지 기간(시작일·종료일 포함). {@link #periodDays}로 구한다
-	 * @throws IllegalArgumentException 팀 대상 수가 0이거나(팀 달성률을 구할 수 없음) 성공 수가 대상 수를 넘거나, 팀 100%인데 기간이
+	 * @throws IllegalArgumentException 팀 대상 수가 0이거나(팀 달성률을 구할 수 없음) 성공 수가 대상 수를 넘거나, 팀 95% 이상인데 기간이
 	 *     최소 기간보다 짧을 때. 위키에 없는 경우라 정하지 않고 거절한다
 	 */
 	public static PointSettlement byTeamRate(int pointAmount, long teamSuccessCount, long teamTargetCount,
 			long periodDays) {
 		requirePositive(pointAmount);
 		requireRate("팀", teamSuccessCount, teamTargetCount);
-		if (teamSuccessCount == teamTargetCount) {
+		if (teamSuccessCount * 100 >= teamTargetCount * BONUS_PERCENT) {
 			int total = (int) ((pointAmount * (long) totalReturnPercent(periodDays) + 50) / 100);
 			return new PointSettlement(pointAmount, pointAmount, total - pointAmount);
 		}
@@ -76,7 +78,7 @@ public record PointSettlement(int pointAmount, int principalReturn, int bonus) {
 		return ChronoUnit.DAYS.between(startDate, endDate) + 1;
 	}
 
-	/** 팀 100%일 때 기간별 총 반환율(%, 원래 포인트 포함). */
+	/** 팀 95% 이상일 때 기간별 총 반환율(%, 원래 포인트 포함). */
 	static int totalReturnPercent(long periodDays) {
 		if (periodDays >= 90) {
 			return 300;

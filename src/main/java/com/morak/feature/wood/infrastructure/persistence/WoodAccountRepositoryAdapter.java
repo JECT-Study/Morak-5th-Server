@@ -42,6 +42,14 @@ public class WoodAccountRepositoryAdapter implements WoodAccountRepository {
 	}
 
 	@Override
+	public long readBalance(Long accountId) {
+		return jdbc.sql("SELECT balance FROM morak.wood_account WHERE id = :accountId")
+				.param("accountId", accountId)
+				.query(Long.class)
+				.single();
+	}
+
+	@Override
 	public long increase(Long accountId, long amount, LocalDateTime nowUtc) {
 		return jdbc.sql("""
 				UPDATE morak.wood_account
