@@ -35,7 +35,7 @@ class ReadMyRecordServiceTest {
 	void returnsRateStageAndParticipationCounts() {
 		givenCertifications(20, 25);
 		when(participationQuery.findRecordsByUserIds(Set.of(ME))).thenReturn(Map.of(ME, new ParticipationRecord(3, 1)));
-		when(outfits.outfitOf(ME)).thenReturn("CAT_PAJAMAS");
+		when(outfits.outfitImageUrlOf(ME)).thenReturn("CAT_PAJAMAS");
 
 		MyRecordView record = service.read(ME);
 
@@ -44,7 +44,7 @@ class ReadMyRecordServiceTest {
 		assertTrue(record.hasCertificationRecord());
 		assertEquals(3, record.completedCount());
 		assertEquals(1, record.midwayFailCount());
-		assertEquals("CAT_PAJAMAS", record.outfit());
+		assertEquals("CAT_PAJAMAS", record.outfitImageUrl());
 	}
 
 	@Test

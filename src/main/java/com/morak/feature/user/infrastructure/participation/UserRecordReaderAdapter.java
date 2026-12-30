@@ -27,6 +27,6 @@ class UserRecordReaderAdapter implements UserRecordReader {
 				.map(medal -> new Medal(medal.code(), medal.name(), medal.iconUrl()))
 				.toList();
 		return new UserRecord(record.certificationRate(), record.morakiStage(), record.hasCertificationRecord(),
-				record.completedCount(), record.midwayFailCount(), medals, record.outfit());
+				record.completedCount(), record.midwayFailCount(), medals, record.outfitImageUrl());
 	}
 }

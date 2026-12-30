@@ -1,6 +1,7 @@
 package com.morak.feature.shop.application.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
@@ -69,6 +70,7 @@ class ShopIntegrationTest {
 	@Test
 	void showsAllFifteenItemsAndBuyingSpendsWoodAndPlacesTheItem() {
 		assertEquals(15, shop.read(ME).items().size());
+		assertTrue(shop.read(ME).items().get(0).imageUrl().endsWith("/storage/v1/object/public/shop-items/CAT_PAJAMAS.webp"));
 
 		PurchaseResult result = shop.purchase(ME, "ACOUSTIC_GUITAR", 300, "r1");
 

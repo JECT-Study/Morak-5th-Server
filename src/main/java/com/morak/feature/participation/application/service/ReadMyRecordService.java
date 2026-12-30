@@ -51,6 +51,6 @@ public class ReadMyRecordService {
 				rate.isPresent(),
 				record.completedCount(),
 				record.expelledCount(),
-				outfits.outfitOf(userId));
+				outfits.outfitImageUrlOf(userId));
 	}
 }

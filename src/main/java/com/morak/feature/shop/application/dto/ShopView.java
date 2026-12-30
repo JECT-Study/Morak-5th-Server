@@ -11,5 +11,6 @@ import java.util.Map;
  */
 public record ShopView(long woodBalance, Integer morakiStage, List<Item> items, Map<ShopSlot, String> equipped) {
 
-	public record Item(String code, String name, ShopSlot slot, long price, boolean owned, boolean onSale) {}
+	public record Item(String code, String name, ShopSlot slot, long price, boolean owned, boolean onSale,
+			String imageUrl) {}
 }

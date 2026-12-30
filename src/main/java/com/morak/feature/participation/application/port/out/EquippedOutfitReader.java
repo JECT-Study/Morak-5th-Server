@@ -4,5 +4,5 @@ package com.morak.feature.participation.application.port.out;
 public interface EquippedOutfitReader {
 
 	/** 입고 있는 옷의 상품 code. 없으면 null. */
-	String outfitOf(long userId);
+	String outfitImageUrlOf(long userId);
 }

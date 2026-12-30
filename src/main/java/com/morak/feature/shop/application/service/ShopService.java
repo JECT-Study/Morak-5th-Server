@@ -27,12 +27,14 @@ public class ShopService {
 	private final ShopStore store;
 	private final ShopWallet wallet;
 	private final ShopStageReader stages;
+	private final ShopImages images;
 	private final Clock clock;
 
-	public ShopService(ShopStore store, ShopWallet wallet, ShopStageReader stages, Clock clock) {
+	public ShopService(ShopStore store, ShopWallet wallet, ShopStageReader stages, ShopImages images, Clock clock) {
 		this.store = store;
 		this.wallet = wallet;
 		this.stages = stages;
+		this.images = images;
 		this.clock = clock;
 	}
 
@@ -42,7 +44,7 @@ public class ShopService {
 		List<ShopView.Item> items = store.findItems().stream()
 				.filter(item -> item.onSale() || owned.contains(item.id()))
 				.map(item -> new ShopView.Item(item.code(), item.name(), item.slot(), item.price(),
-						owned.contains(item.id()), item.onSale()))
+						owned.contains(item.id()), item.onSale(), images.url(item.code())))
 				.toList();
 		return new ShopView(wallet.balance(userId), stages.morakiStage(userId), items, store.findEquipped(userId));
 	}

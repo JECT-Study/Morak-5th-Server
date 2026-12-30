@@ -12,7 +12,7 @@ import java.util.List;
  * @param certificationRate 개인 인증률(정수 %, 소수 첫째 자리 half-up). 인증 기록이 없으면 null
  * @param morakiStage 모락이 단계(1~5). 인증 기록이 없으면 null이고 기본 캐릭터를 보여 준다
  * @param hasCertificationRecord false면 "인증 기록 없음"을 보여 준다
- * @param outfit 입고 있는 옷 code. 없으면 null
+ * @param outfitImageUrl 입고 있는 옷의 그림 주소. 없으면 null
  */
 public record UserProfileView(
 		long userId,
@@ -27,11 +27,11 @@ public record UserProfileView(
 		int completedCount,
 		int midwayFailCount,
 		List<Medal> medals,
-		String outfit) {
+		String outfitImageUrl) {
 
 	public static UserProfileView of(User user, UserRecord record) {
 		return new UserProfileView(user.getId(), user.getNickname(), user.getProfileImageUrl(), user.getBio(),
 				user.getProfileLinkUrl(), user.interestCodes(), record.certificationRate(), record.morakiStage(),
-				record.hasCertificationRecord(), record.completedCount(), record.midwayFailCount(), record.medals(), record.outfit());
+				record.hasCertificationRecord(), record.completedCount(), record.midwayFailCount(), record.medals(), record.outfitImageUrl());
 	}
 }
