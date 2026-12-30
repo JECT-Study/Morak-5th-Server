@@ -20,7 +20,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
-/** 장작 상점(위키 §4.11). TODO(D-67): 경로·응답·요청 번호 처리는 PM 확인 전 제안이다. */
+/** 장작 상점(위키 §4.11). TODO(D-68): 경로·응답·요청 번호 처리는 PM 확인 전 제안이다. */
 @Service
 public class ShopService {
 

@@ -21,7 +21,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-/** TODO(D-67): 경로와 응답 모양은 PM 확인 전 제안이다. */
+/** TODO(D-68): 경로와 응답 모양은 PM 확인 전 제안이다. */
 @RestController
 @Tag(name = "장작 상점", description = "모락이 옷·캠핑장 상품 API")
 @RequestMapping("/shop")
