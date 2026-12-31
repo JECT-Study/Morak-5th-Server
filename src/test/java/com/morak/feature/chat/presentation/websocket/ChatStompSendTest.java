@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.morak.common.config.WebSocketConfig;
 import com.morak.feature.chat.application.port.out.ChatCertificationReader;
 import com.morak.feature.chat.application.port.out.ChatParticipantReader;
+import com.morak.feature.chat.application.port.out.ChatPushNotifier;
 import com.morak.feature.chat.application.service.ChatMessageService;
 import com.morak.feature.chat.application.service.ChatSubscriptionService;
 import com.morak.feature.chat.application.service.ChatTicketService;
@@ -320,6 +321,11 @@ class ChatStompSendTest {
 		@Bean
 		InMemoryChatMessageRepository chatMessageRepository() {
 			return new InMemoryChatMessageRepository();
+		}
+
+		@Bean
+		ChatPushNotifier pushNotifier() {
+			return (challengeId, participationId, content) -> {};
 		}
 
 		@Bean

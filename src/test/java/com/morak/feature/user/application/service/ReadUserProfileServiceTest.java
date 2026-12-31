@@ -35,7 +35,7 @@ class ReadUserProfileServiceTest {
 	void returnsPublicProfileWithRecord() {
 		when(users.findById(USER_ID)).thenReturn(Optional.of(onboardedUser()));
 		List<Medal> medals = List.of(new Medal("COMPLETE_1", "메달 1-1", "https://example.com/m.png"));
-		when(records.read(7L)).thenReturn(new UserRecord(80, 3, true, 3, 1, medals));
+		when(records.read(7L)).thenReturn(new UserRecord(80, 3, true, 3, 1, medals, "CAT_PAJAMAS"));
 
 		UserProfileView profile = service.read(7L);
 

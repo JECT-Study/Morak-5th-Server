@@ -14,6 +14,9 @@ public interface WoodAccountRepository {
 	 */
 	Long lockForUpdate(Long userId, LocalDateTime nowUtc);
 
-	/** 잔액을 amount만큼 늘리고 바뀐 잔액을 돌려준다. */
+	/** 잠근 계정의 지금 잔액. */
+	long readBalance(Long accountId);
+
+	/** 잔액을 amount만큼 늘리고(음수면 줄인다) 바뀐 잔액을 돌려준다. */
 	long increase(Long accountId, long amount, LocalDateTime nowUtc);
 }

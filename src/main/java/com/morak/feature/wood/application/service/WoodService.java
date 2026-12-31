@@ -17,14 +17,15 @@ import java.util.Optional;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * 장작 적립과 잔액·원장 조회(위키 §2 장작, §4.5 포인트·장작 분할, §4.6). 장작은 정산에서만 적립하고 포인트로 바꿀 수 없다.
+ * 장작 적립과 잔액·원장 조회(위키 §2 장작, §4.5 포인트·장작 분할, §4.6). 장작은 정산에서 적립하고 상점에서 쓰며 포인트로 바꿀 수 없다.
  * 잔액 변경과 원장 기록은 한 트랜잭션이라 둘 중 하나만 반영되는 일이 없다. 원장 조회는 포인트 원장과 같은 방식이다.
  *
- * <p>장작 계정 잠금은 락 순서의 마지막이다: 포인트 계정 → 챌린지 → 참가자 → 장작 계정. 지금은 정산만 장작 계정을 잠그고, 정산은
- * 그 사용자의 포인트 계정을 잠근 채 호출한다.
+ * <p>장작 계정 잠금은 락 순서의 마지막이다: 포인트 계정 → 챌린지 → 참가자 → 장작 계정. 정산은 그 사용자의 포인트 계정을 잠근 채
+ * 호출하고, 상점 구매는 장작 계정만 잠근다.
  *
  * <p>거절할 때는 판단 근거를 BusinessException의 detail에 담는다. 성공한 적립은 원장 자체가 기록이므로 따로 로그를 남기지 않는다.
  *
@@ -62,8 +63,7 @@ public class WoodService {
 		if (amount <= 0) {
 			throw rejected(WoodErrorCode.INVALID_AMOUNT, command.describe());
 		}
-		// PostgreSQL은 마이크로초까지만 저장하므로 미리 잘라 응답과 DB 값을 맞춘다.
-		LocalDateTime now = LocalDateTime.now(clock).truncatedTo(ChronoUnit.MICROS);
+		LocalDateTime now = now();
 		Long accountId = accountRepository.lockForUpdate(userId, now);
 		Optional<WoodTransaction> processed = transactionRepository.findByIdempotencyKey(command.idempotencyKey());
 		if (processed.isPresent()) {
@@ -72,6 +72,26 @@ public class WoodService {
 		long balanceAfter = accountRepository.increase(accountId, amount, now);
 		return WoodChangeResult.from(save(command,
 				WoodTransaction.settle(accountId, participationId, challengeTitle, amount, balanceAfter, now)));
+	}
+
+	/** 장작 계정을 잠그고 잔액을 돌려준다. 잠금은 부른 쪽 트랜잭션이 끝날 때까지다. */
+	@Transactional(propagation = Propagation.MANDATORY)
+	public long lockBalance(Long userId) {
+		return accountRepository.readBalance(accountRepository.lockForUpdate(userId, now()));
+	}
+
+	/** 상점 구매로 장작을 쓴다(위키 §4.11). 구매와 함께 저장돼야 해서 부른 쪽 트랜잭션 안에서만 쓴다. */
+	@Transactional(propagation = Propagation.MANDATORY)
+	public long spend(Long userId, String requestId, long amount) {
+		if (amount <= 0) {
+			throw rejected(WoodErrorCode.INVALID_AMOUNT, "userId=" + userId + " amount=" + amount);
+		}
+		LocalDateTime now = now();
+		Long accountId = accountRepository.lockForUpdate(userId, now);
+		long balanceAfter = accountRepository.increase(accountId, -amount, now);
+		transactionRepository.save(
+				WoodTransaction.purchase(accountId, userId, requestId, amount, balanceAfter, now));
+		return balanceAfter;
 	}
 
 	/** 현재 장작 잔액. 계정이 없으면(아직 적립받은 적 없음) 0이다. */
@@ -101,6 +121,11 @@ public class WoodService {
 					return WoodLedgerResult.of(account.getBalance(), page, nextCursor);
 				})
 				.orElseGet(WoodLedgerResult::empty);
+	}
+
+	/** PostgreSQL은 마이크로초까지만 저장하므로 미리 잘라 응답과 DB 값을 맞춘다. */
+	private LocalDateTime now() {
+		return LocalDateTime.now(clock).truncatedTo(ChronoUnit.MICROS);
 	}
 
 	/** 이미 처리한 키면 처음 결과를 돌려준다. 계정·종류·개수가 다르면 호출한 쪽이 키를 잘못 만든 것이라 거절한다. */

@@ -53,7 +53,7 @@ class UserProfileControllerTest {
 	@Test
 	void returnsOtherUsersProfile() throws Exception {
 		when(service.read(7L)).thenReturn(new UserProfileView(7L, "러너", null, "매일 달려요", null,
-				List.of("EXERCISE"), 80, 3, true, 3, 1, List.of(new Medal("COMPLETE_1", "메달 1-1", null))));
+				List.of("EXERCISE"), 80, 3, true, 3, 1, List.of(new Medal("COMPLETE_1", "메달 1-1", null)), "CAT_PAJAMAS"));
 
 		mvc.perform(get("/users/7").with(loggedIn(true)))
 				.andExpect(status().isOk())

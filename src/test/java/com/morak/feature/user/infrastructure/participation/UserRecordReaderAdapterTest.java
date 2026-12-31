@@ -30,7 +30,9 @@ class UserRecordReaderAdapterTest {
 	private final ApplicantProfileReader profiles = mock(ApplicantProfileReader.class);
 	private final MedalQuery medalQuery = mock(MedalQuery.class);
 	private final UserRecordReaderAdapter adapter = new UserRecordReaderAdapter(
-			new ReadMyRecordService(participationQuery, profiles), medalQuery);
+			new ReadMyRecordService(participationQuery, profiles,
+					mock(com.morak.feature.participation.application.port.out.EquippedOutfitReader.class)),
+			medalQuery);
 
 	@Test
 	void returnsRateStageCountsAndMedals() {
