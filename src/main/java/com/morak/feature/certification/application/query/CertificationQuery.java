@@ -1,8 +1,10 @@
 package com.morak.feature.certification.application.query;
 
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.Collection;
 import java.util.Map;
+import java.util.Optional;
 
 /** 다른 모듈(채팅 등)에 공개하는 인증 조회 API. */
 public interface CertificationQuery {
@@ -17,6 +19,13 @@ public interface CertificationQuery {
 	 * <p>TODO(D-12): 면제일을 구분하는 컬럼이 아직 없어 면제일 제외는 반영하지 못한다.
 	 */
 	Map<Long, CertificationStats> findStatsByUserIds(Collection<Long> userIds);
+
+	/** 신고 대상 확인용. 없으면 empty. 열람 권한은 부르는 쪽이 본다. */
+	Optional<CertificationContent> findContent(long certificationId);
+
+	/** @param imageKey 대표 사진의 저장 키. 사진이 없으면 null */
+	record CertificationContent(long challengeId, long participationId, LocalDate certDate, String status,
+			Instant submittedAt, String content, String imageKey) {}
 
 	record CertificationInfo(Long certificationId, Long participationId, LocalDate certDate) {}
 
