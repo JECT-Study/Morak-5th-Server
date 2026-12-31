@@ -9,6 +9,7 @@ import com.morak.feature.chat.application.port.out.ChatCertificationReader.Reply
 import com.morak.feature.chat.application.port.out.ChatParticipantReader;
 import com.morak.feature.chat.application.port.out.ChatParticipantReader.ChatParticipant;
 import com.morak.feature.chat.application.port.out.ChatParticipantReader.ChatSender;
+import com.morak.feature.chat.application.port.out.ChatPushNotifier;
 import com.morak.feature.chat.domain.entity.ChatMessage;
 import com.morak.feature.chat.domain.exception.ChatErrorCode;
 import com.morak.feature.chat.domain.repository.ChatMessageRepository;
@@ -39,16 +40,19 @@ public class ChatMessageService {
 	private final ChatMessageRepository messageRepository;
 	private final ChatParticipantReader participantReader;
 	private final ChatCertificationReader certificationReader;
+	private final ChatPushNotifier pushNotifier;
 	private final Clock clock;
 
 	public ChatMessageService(
 			ChatMessageRepository messageRepository,
 			ChatParticipantReader participantReader,
 			ChatCertificationReader certificationReader,
+			ChatPushNotifier pushNotifier,
 			Clock clock) {
 		this.messageRepository = messageRepository;
 		this.participantReader = participantReader;
 		this.certificationReader = certificationReader;
+		this.pushNotifier = pushNotifier;
 		this.clock = clock;
 	}
 
@@ -81,13 +85,16 @@ public class ChatMessageService {
 				.findByParticipationIdAndClientMessageId(participant.participationId(), clientMessageId);
 		ChatMessage message = existing.orElseGet(() -> {
 			requireReplyTarget(challengeId, replyCertificationId);
-			return messageRepository.save(ChatMessage.user(
+			ChatMessage saved = messageRepository.save(ChatMessage.user(
 					challengeId,
 					participant.participationId(),
 					clientMessageId,
 					content,
 					replyCertificationId,
 					LocalDateTime.now(clock.withZone(ZoneOffset.UTC))));
+			// 재전송(existing)에는 다시 알리지 않는다.
+			pushNotifier.messagePosted(challengeId, participant.participationId(), content);
+			return saved;
 		});
 		return toResults(challengeId, List.of(message)).get(0);
 	}

@@ -1,6 +1,7 @@
 package com.morak.feature.notification.application.service;
 
 import com.morak.feature.notification.application.dto.NotificationSavedEvent;
+import com.morak.feature.notification.application.dto.PushBroadcastRequestedEvent;
 import jakarta.annotation.PreDestroy;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.LinkedBlockingQueue;
@@ -29,14 +30,9 @@ class PushDispatchListener {
 	private static final int QUEUE_CAPACITY = 500;
 
 	private final PushDispatchService dispatchService;
-	private final ExecutorService executor = new ThreadPoolExecutor(
-			THREADS,
-			THREADS,
-			30,
-			TimeUnit.SECONDS,
-			new LinkedBlockingQueue<>(QUEUE_CAPACITY),
-			namedDaemonThreads("push-send-"),
-			(task, pool) -> log.warn("푸시 발송 대기열이 가득 차 이번 푸시를 건너뜀"));
+	private final ExecutorService executor = newExecutor("push-send-");
+	/** 채팅처럼 잦은 푸시가 대기열을 채워 알림 푸시가 버려지지 않게 따로 둔다. */
+	private final ExecutorService broadcastExecutor = newExecutor("push-broadcast-");
 
 	PushDispatchListener(PushDispatchService dispatchService) {
 		this.dispatchService = dispatchService;
@@ -57,8 +53,35 @@ class PushDispatchListener {
 		});
 	}
 
+	@TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+	void onBroadcastRequested(PushBroadcastRequestedEvent event) {
+		broadcastExecutor.execute(() -> {
+			try {
+				event.broadcast().get().ifPresent(dispatchService::dispatch);
+			} catch (RuntimeException exception) {
+				log.warn("푸시 일괄 발송 중 예기치 못한 오류 cause={}", exception.toString());
+			}
+		});
+	}
+
 	@PreDestroy
 	void shutdown() {
+		shutdown(executor);
+		shutdown(broadcastExecutor);
+	}
+
+	private static ExecutorService newExecutor(String threadPrefix) {
+		return new ThreadPoolExecutor(
+				THREADS,
+				THREADS,
+				30,
+				TimeUnit.SECONDS,
+				new LinkedBlockingQueue<>(QUEUE_CAPACITY),
+				namedDaemonThreads(threadPrefix),
+				(task, pool) -> log.warn("푸시 발송 대기열이 가득 차 이번 푸시를 건너뜀"));
+	}
+
+	private static void shutdown(ExecutorService executor) {
 		executor.shutdown();
 		try {
 			if (!executor.awaitTermination(5, TimeUnit.SECONDS)) {
