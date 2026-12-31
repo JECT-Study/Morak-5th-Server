@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.morak.feature.notification.application.dto.NotificationSavedEvent;
+import com.morak.feature.notification.application.dto.PushBroadcast;
 import com.morak.feature.notification.application.dto.PushMessage;
 import com.morak.feature.notification.application.dto.PushReceipt;
 import com.morak.feature.notification.application.dto.PushTicket;
@@ -181,6 +182,22 @@ class PushDispatchServiceTest {
 		assertDoesNotThrow(() -> service.dispatch(event(USER, "CHALLENGE", 5L)));
 
 		assertEquals(List.of(Map.of("only-one", "ExponentPushToken[a]")), scheduledReceipts);
+	}
+
+	@Test
+	void broadcastSendsToAllRecipientsInOneBatchAndSkipsThoseWithPushOff() {
+		register(USER, "ExponentPushToken[a]");
+		register(OTHER, "ExponentPushToken[b]");
+		register(30L, "ExponentPushToken[off]");
+		tokens.disabledUsers.add(30L);
+
+		service.dispatch(new PushBroadcast(List.of(USER, OTHER, 30L), "아침 러닝", "모락: 안녕", "/challenges/5/chat"));
+
+		assertEquals(
+				List.of(List.of(
+						new PushMessage("ExponentPushToken[a]", "아침 러닝", "모락: 안녕", "/challenges/5/chat"),
+						new PushMessage("ExponentPushToken[b]", "아침 러닝", "모락: 안녕", "/challenges/5/chat"))),
+				gateway.sent);
 	}
 
 	private static class FakeGateway implements PushGateway {

@@ -1,6 +1,7 @@
 package com.morak.feature.notification.application.service;
 
 import com.morak.feature.notification.application.dto.NotificationSavedEvent;
+import com.morak.feature.notification.application.dto.PushBroadcast;
 import com.morak.feature.notification.application.dto.PushMessage;
 import com.morak.feature.notification.application.dto.PushTicket;
 import com.morak.feature.notification.application.port.out.PushGateway;
@@ -45,15 +46,31 @@ public class PushDispatchService {
 	}
 
 	public void dispatch(NotificationSavedEvent event) {
-		List<String> tokens = pushTokenRepository.findEnabledTokens(event.recipientUserId(), PushChannel.EXPO);
-		if (tokens.isEmpty()) {
+		String url = PushLinks.pathOf(event.targetType(), event.targetId());
+		List<PushMessage> messages = messagesFor(event.recipientUserId(), event.title(), event.body(), url);
+		send("type=" + event.type() + " recipientUserId=" + event.recipientUserId(), messages);
+	}
+
+	/** 여러 사용자에게 같은 내용을 보낸다. 기기 수를 모아 한 번에 100건씩 보낸다. */
+	public void dispatch(PushBroadcast broadcast) {
+		List<PushMessage> messages = broadcast.recipientUserIds().stream()
+				.flatMap(userId ->
+						messagesFor(userId, broadcast.title(), broadcast.body(), broadcast.url()).stream())
+				.toList();
+		send("url=" + broadcast.url(), messages);
+	}
+
+	private List<PushMessage> messagesFor(Long userId, String title, String body, String url) {
+		return pushTokenRepository.findEnabledTokens(userId, PushChannel.EXPO).stream()
+				.map(token -> new PushMessage(token, title, body, url))
+				.toList();
+	}
+
+	/** @param context 로그에 남길 식별 정보. 토큰과 본문은 넣지 않는다. */
+	private void send(String context, List<PushMessage> messages) {
+		if (messages.isEmpty()) {
 			return;
 		}
-		String url = PushLinks.pathOf(event.targetType(), event.targetId());
-		List<PushMessage> messages = tokens.stream()
-				.map(token -> new PushMessage(token, event.title(), event.body(), url))
-				.toList();
-
 		Set<String> unusableTokens = new LinkedHashSet<>();
 		Map<String, String> ticketToToken = new LinkedHashMap<>();
 		for (List<PushMessage> batch : partition(messages)) {
@@ -62,20 +79,15 @@ public class PushDispatchService {
 				tickets = gateway.send(batch);
 			} catch (RuntimeException exception) {
 				// 토큰 값은 남기지 않는다.
-				log.warn(
-						"푸시 발송 실패 type={} recipientUserId={} count={} cause={}",
-						event.type(),
-						event.recipientUserId(),
-						batch.size(),
-						exception.toString());
+				log.warn("푸시 발송 실패 {} count={} cause={}", context, batch.size(), exception.toString());
 				continue;
 			}
-			collect(event, batch, tickets, unusableTokens, ticketToToken);
+			collect(context, batch, tickets, unusableTokens, ticketToToken);
 		}
 
 		if (!unusableTokens.isEmpty()) {
 			int removed = pushTokenService.removeUnusable(unusableTokens);
-			log.info("사용할 수 없는 푸시 토큰 삭제 recipientUserId={} removed={}", event.recipientUserId(), removed);
+			log.info("사용할 수 없는 푸시 토큰 삭제 {} removed={}", context, removed);
 		}
 		if (!ticketToToken.isEmpty()) {
 			receiptScheduler.schedule(ticketToToken);
@@ -83,17 +95,13 @@ public class PushDispatchService {
 	}
 
 	private void collect(
-			NotificationSavedEvent event,
+			String context,
 			List<PushMessage> batch,
 			List<PushTicket> tickets,
 			Set<String> unusableTokens,
 			Map<String, String> ticketToToken) {
 		if (tickets.size() != batch.size()) {
-			log.warn(
-					"푸시 접수 결과 개수가 다름 type={} sent={} received={}",
-					event.type(),
-					batch.size(),
-					tickets.size());
+			log.warn("푸시 접수 결과 개수가 다름 {} sent={} received={}", context, batch.size(), tickets.size());
 		}
 		for (int i = 0; i < Math.min(batch.size(), tickets.size()); i++) {
 			PushTicket ticket = tickets.get(i);
@@ -103,11 +111,7 @@ public class PushDispatchService {
 			} else if (PushGateway.DEVICE_NOT_REGISTERED.equals(ticket.error())) {
 				unusableTokens.add(token);
 			} else {
-				log.warn(
-						"푸시 접수 거절 type={} recipientUserId={} error={}",
-						event.type(),
-						event.recipientUserId(),
-						ticket.error());
+				log.warn("푸시 접수 거절 {} error={}", context, ticket.error());
 			}
 		}
 	}

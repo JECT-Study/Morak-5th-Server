@@ -19,6 +19,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
@@ -36,9 +37,15 @@ class ChatMessageServiceTest {
 	private final FakeReader reader = new FakeReader();
 	private final FakeCertificationReader certificationReader = new FakeCertificationReader();
 
+	private final List<String> pushed = new ArrayList<>();
+
 	private ChatMessageService service(String instant) {
 		return new ChatMessageService(
-				repository, reader, certificationReader, Clock.fixed(Instant.parse(instant), ZoneOffset.UTC));
+				repository,
+				reader,
+				certificationReader,
+				(challengeId, participationId, content) -> pushed.add(participationId + ":" + content),
+				Clock.fixed(Instant.parse(instant), ZoneOffset.UTC));
 	}
 
 	private ChatMessageResult send(ChatMessageService service, Long userId, String content) {
@@ -59,6 +66,18 @@ class ChatMessageServiceTest {
 		assertEquals("모락", result.sender().nickname());
 		assertEquals("HOST", result.sender().role());
 		assertNull(result.reply());
+	}
+
+	@Test
+	void teamIsNotifiedOnceEvenWhenTheSameMessageIsResent() {
+		reader.addParticipant(10L, 100L, "MEMBER", "ACTIVE", "모락");
+		ChatMessageService service = service("2026-11-05T06:00:00Z");
+		UUID clientMessageId = UUID.randomUUID();
+
+		service.send(CHALLENGE, 10L, clientMessageId, "안녕", null);
+		service.send(CHALLENGE, 10L, clientMessageId, "안녕", null);
+
+		assertEquals(List.of("100:안녕"), pushed);
 	}
 
 	@Test
