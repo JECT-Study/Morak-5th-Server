@@ -2,9 +2,12 @@ package com.morak.feature.certification.infrastructure.persistence;
 
 import com.morak.feature.certification.application.query.CertificationQuery;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Optional;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 
@@ -38,6 +41,25 @@ public class JdbcCertificationQuery implements CertificationQuery {
 				})
 				.list();
 		return result;
+	}
+
+	@Override
+	public Optional<CertificationContent> findContent(long certificationId) {
+		return jdbc.sql("""
+				SELECT c.challenge_id, c.participation_id, c.cert_date, c.status, c.submitted_at, c.content, ci.image_key
+				FROM morak.certification c
+				LEFT JOIN morak.certification_image ci ON ci.certification_id = c.id AND ci.sort_order = 0
+				WHERE c.id = :id
+				""")
+				.param("id", certificationId)
+				.query((rs, rowNum) -> {
+					LocalDateTime submittedAt = rs.getObject("submitted_at", LocalDateTime.class);
+					return new CertificationContent(rs.getLong("challenge_id"), rs.getLong("participation_id"),
+							rs.getObject("cert_date", LocalDate.class), rs.getString("status"),
+							submittedAt == null ? null : submittedAt.toInstant(ZoneOffset.UTC), rs.getString("content"),
+							rs.getString("image_key"));
+				})
+				.optional();
 	}
 
 	@Override

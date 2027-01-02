@@ -5,6 +5,7 @@ import com.morak.feature.user.domain.entity.User;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Optional;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -34,5 +35,11 @@ public class JpaUserQuery implements UserQuery {
 	@Transactional(readOnly = true)
 	public boolean isProfileVisible(long userId) {
 		return jpaRepository.findById(userId).filter(user -> user.isActive() && user.isOnboarded()).isPresent();
+	}
+
+	@Override
+	@Transactional(readOnly = true)
+	public Optional<String> findBio(long userId) {
+		return jpaRepository.findById(userId).map(User::getBio);
 	}
 }
